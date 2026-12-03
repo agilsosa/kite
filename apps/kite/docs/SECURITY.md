@@ -78,10 +78,12 @@ explorer. The renderer never supplies a path:
 - Requests contain a root ID (`documents` or `downloads`) and at most 24 path
   segments. Unknown roots, absolute paths, `..`, empty segments, path separators,
   NUL bytes, and segments starting with `.` are rejected.
-- The root is resolved from Electron's Documents/Downloads location. On Linux,
-  if Electron reports the home directory, Kite reads `user-dirs.dirs` and falls
-  back to `~/Documents` or `~/Downloads`. The home directory is never used as a
-  root.
+- The root is resolved from the operating system's known folders. On Linux,
+  Kite reads `user-dirs.dirs` directly (honoring `XDG_CONFIG_HOME`) so localized
+  folders such as `~/Documentos` work even when the `xdg-user-dir` binary is
+  missing, then falls back to `~/Documents` or `~/Downloads`. A candidate is
+  used only if it exists as a directory, and the home directory itself is never
+  used as a root.
 - Both the root and the target are passed through `realpath`, and the target
   must remain inside the real root. Symlinks that resolve outside the root are
   rejected on read and omitted from listings.

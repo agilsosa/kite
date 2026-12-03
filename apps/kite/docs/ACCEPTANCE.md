@@ -347,6 +347,11 @@ On the same Linux/Wayland test display, with fixtures placed in the real
 - The `documents` root resolved to `~/Documents`, even with `XDG_CONFIG_HOME`
   pointing at a directory without `user-dirs.dirs`; it did not fall back to the
   home directory.
+- With `XDG_DOCUMENTS_DIR="$HOME/Documentos"` (and `XDG_DOWNLOAD_DIR` pointing
+  at `~/Descargas`) and those folders present, both roots resolved to the
+  localized folders. With the XDG entries pointing at missing folders while
+  `~/Documents` and `~/Downloads` existed, the existing folders were used and
+  no empty localized folders were created.
 - The Files window listed a test folder and showed a 480×320 PNG in the side
   preview.
 - A small text file rendered in the preview pane; a 390 KB text file was

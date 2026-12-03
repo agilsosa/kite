@@ -190,9 +190,12 @@ material the child should see there before deployment.
   Documents/Downloads. Approve it once during provisioning, or grant Full Disk
   Access to Kite through MDM. If access is denied, the explorer reports that the
   folder is unavailable.
-- **Linux:** Electron uses the XDG user directories. If `user-dirs.dirs` is
-  missing or points at the home directory, Kite falls back to `~/Documents` and
-  `~/Downloads`. The home directory is never exposed as a root.
+- **Linux:** Kite reads `~/.config/user-dirs.dirs` (or
+  `$XDG_CONFIG_HOME/user-dirs.dirs`) directly, so localized folders such as
+  `~/Documentos` and `~/Descargas` work even when the `xdg-user-dir` binary is
+  missing. If the file is missing or a configured folder does not exist, Kite
+  falls back to the conventional `~/Documents` and `~/Downloads`. The home
+  directory is never exposed as a root.
 
 The explorer is read-only, hides dotfiles, and omits symlinks that leave the
 folder. Text previews stop at 256 KB, images at 12 MB, and listings at 500

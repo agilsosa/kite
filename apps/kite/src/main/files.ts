@@ -9,6 +9,7 @@ import type {
   FileRoot,
   FileRootId,
 } from '../shared/types';
+import { parseUserDir, XDG_USER_DIR_KEYS } from './linuxUserDirs';
 
 /**
  * Read-only browsing for the two folders children may look inside. The
@@ -144,68 +145,85 @@ function isInsideRoot(rootReal: string, targetReal: string): boolean {
 }
 
 /**
- * Electron reports `$HOME` for Documents/Downloads when the XDG user-dirs
- * file cannot be found (for example when XDG_CONFIG_HOME points at a custom
- * directory). Never use the home directory as a root: fall back to the XDG
- * entry or the conventional folder inside the home directory.
+ * Reads the XDG user-dirs file directly. Electron's own lookup shells out to
+ * `xdg-user-dir`, which is missing on some minimal kiosk images; Electron then
+ * reports `$HOME/Documents` even when the real folder is localized (for
+ * example `~/Documentos`). The file is authoritative, so prefer it.
  */
 async function readLinuxUserDir(folder: FileRootId): Promise<string | null> {
-  const home = app.getPath('home');
+  const home = path.resolve(app.getPath('home'));
+  const configuredConfigHome = process.env['XDG_CONFIG_HOME'];
   const configHome =
-    process.env['XDG_CONFIG_HOME'] ?? path.join(home, '.config');
-  const key = folder === 'documents' ? 'XDG_DOCUMENTS_DIR' : 'XDG_DOWNLOAD_DIR';
+    configuredConfigHome && path.isAbsolute(configuredConfigHome)
+      ? configuredConfigHome
+      : path.join(home, '.config');
 
   try {
     const contents = await readFile(
       path.join(configHome, 'user-dirs.dirs'),
       'utf8',
     );
-    const line = contents
-      .split('\n')
-      .map((entry) => entry.trim())
-      .find((entry) => entry.startsWith(`${key}=`));
+    const value = parseUserDir(contents, XDG_USER_DIR_KEYS[folder], home);
 
-    if (!line) {
-      return null;
-    }
-
-    const value = line
-      .slice(line.indexOf('=') + 1)
-      .trim()
-      .replace(/^"/u, '')
-      .replace(/"$/u, '');
-
-    if (value === '$HOME') {
-      return home;
-    }
-
-    if (value.startsWith('$HOME/')) {
-      return path.join(home, value.slice('$HOME/'.length));
-    }
-
-    return path.isAbsolute(value) ? value : null;
+    // The home directory itself is never exposed as a root.
+    return value !== null && path.resolve(value) !== home ? value : null;
   } catch {
     return null;
   }
 }
 
+async function isDirectory(target: string): Promise<boolean> {
+  try {
+    return (await stat(target)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Resolves a root from the XDG entry and the conventional folder inside the
+ * home directory, in that order. The first candidate that exists as a
+ * directory wins, so a stale entry cannot hide the real folder. When none
+ * exist, the most authoritative candidate is returned so callers can report
+ * it or create it.
+ *
+ * Electron is deliberately not consulted on Linux: `app.getPath('documents')`
+ * creates the configured folder when it is missing, which would hide an
+ * existing `~/Documents` behind a new empty `~/Documentos`.
+ */
 async function resolveRootPath(folder: FileRootId): Promise<string> {
   const home = path.resolve(app.getPath('home'));
-  const configured = path.resolve(app.getPath(folder));
-
-  if (configured !== home) {
-    return configured;
-  }
+  const candidates: string[] = [];
 
   if (process.platform === 'linux') {
     const xdg = await readLinuxUserDir(folder);
 
-    if (xdg !== null && path.resolve(xdg) !== home) {
-      return path.resolve(xdg);
+    if (xdg !== null) {
+      candidates.push(path.resolve(xdg));
+    }
+  } else {
+    try {
+      const configured = path.resolve(app.getPath(folder));
+
+      if (configured !== home) {
+        candidates.push(configured);
+      }
+    } catch {
+      // `app.getPath` can throw when the platform has no such folder.
     }
   }
 
-  return path.join(home, ROOTS[folder].folder);
+  candidates.push(path.join(home, ROOTS[folder].folder));
+
+  const unique = [...new Set(candidates)];
+
+  for (const candidate of unique) {
+    if (await isDirectory(candidate)) {
+      return candidate;
+    }
+  }
+
+  return unique[0];
 }
 
 /** Absolute path of the Documents folder, honoring the XDG user dir on Linux. */
