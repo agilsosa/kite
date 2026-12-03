@@ -15,6 +15,13 @@
       "id": "00000000000000000000000000000000",
     },
   ],
+  // Create with `npx wrangler r2 bucket create kite-files` before deploying.
+  "r2_buckets": [
+    {
+      "binding": "FILES",
+      "bucket_name": "kite-files",
+    },
+  ],
   "assets": {
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"],

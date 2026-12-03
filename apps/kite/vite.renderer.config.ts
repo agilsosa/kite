@@ -44,4 +44,12 @@ function contentSecurityPolicy(): Plugin {
 // https://vitejs.dev/config
 export default defineConfig({
   plugins: [contentSecurityPolicy(), tailwindcss()],
+  // The admin panel also uses Vite and defaults to 5173. Keep Kite on its own
+  // fixed port so `npm run dev` can start both apps and a window can never be
+  // pointed at the other app's dev server. `strictPort` makes a conflict fail
+  // loudly instead of silently moving to another port.
+  server: {
+    port: 5174,
+    strictPort: true,
+  },
 });

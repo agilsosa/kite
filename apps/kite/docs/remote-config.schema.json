@@ -55,6 +55,17 @@
         "maxLength": 300
       }
     },
+    "blockedDomains": {
+      "type": "array",
+      "maxItems": 300,
+      "uniqueItems": true,
+      "description": "Exact hostnames for the OS-level hosts-file block. A known limitation: this is not a wildcard rule, so add each subdomain that must be blocked. Kite stages the list and a parent applies it with an administrator prompt. When the field is omitted, Kite keeps the current list.",
+      "items": {
+        "type": "string",
+        "maxLength": 253,
+        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$"
+      }
+    },
     "allowedApps": {
       "type": "array",
       "maxItems": 30,

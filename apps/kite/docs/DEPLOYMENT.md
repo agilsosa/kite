@@ -144,8 +144,10 @@ Kite is developed and packaged on Linux, but Linux deployments vary widely.
 
 Notes:
 
-- `node-wifi` uses `nmcli` on Linux. Connections are stored by NetworkManager;
-  Kite does not keep Wi-Fi passwords.
+- Kite talks to NetworkManager through `nmcli` on Linux and removes stale
+  connection profiles for an SSID before retrying, so a wrong password does not
+  poison later attempts. Connections are stored by NetworkManager; Kite does
+  not keep Wi-Fi passwords.
 - Without `amixer`, the volume popover reports an error instead of crashing.
 - Wayland compositors do not let clients position windows. On **Sway**, Kite
   reads the usable workspace with `swaymsg`, places its window there, and
@@ -199,18 +201,63 @@ message instead of a preview. Keep private files out of these two folders; the
 child can preview anything readable there that matches the supported formats.
 
 **Archivos** opens as its own app-sized window above Kite, with both folders in a
-sidebar, a preview pane, and a taskbar entry. It closes from **Inicio**, `Escape`,
-or the taskbar Kite button. On Sway, Kite moves the window onto the main
+sidebar, a preview pane, and a taskbar entry. It closes from **Inicio** or
+`Escape`. On Sway, Kite moves the window onto the main
 window's workspace and floats it; on other platforms it opens centered in the
 usable work area.
 
+## Shared files
+
+The admin panel can publish files that Kite mirrors into `Documents/Kite`. The
+kiosk user needs write access to Documents for this to work; the folder is
+created lazily on the first sync. Keep the OS Documents privacy prompt approved
+on macOS, and make sure the network is reachable at startup and during the day
+so the periodic sync can run.
+
+Kite only deletes files it previously downloaded from the admin panel. Material
+copied into the folder by hand stays until someone removes it. The manifest and
+downloads are public, so do not put private documents there.
+
+## OS-level domain blocking
+
+The admin panel can publish an exact-hostname list under `blockedDomains`. Kite
+syncs and stages it, but it never applies a privileged change by itself. After
+syncing, unlock **Ajustes de adultos → Equipo**, review the list, and press
+**Aplicar bloqueo del sistema**. The operating system asks for an administrator
+password:
+
+- **Linux:** `pkexec` runs `/usr/lib/kite/kite-block`, installed root-owned by
+  the `.deb`/`.rpm`. The polkit rule asks for administrator authentication; it
+  is not passwordless. If the kiosk user is not an administrator, apply the
+  change from an administrator session or provision an admin-authentication
+  path for the device.
+- **Windows:** the bundled PowerShell helper re-launches itself with
+  `Start-Process -Verb RunAs`, so Windows shows a UAC prompt. Approve it from an
+  administrator account. The helper is kept outside `app.asar`.
+- **macOS:** the bundled shell helper runs through `osascript` with
+  administrator privileges and macOS shows its authorization dialog.
+
+The helper writes a marked block into the platform hosts file, preserves every
+existing entry, flushes DNS, and removes only its own markers when the parent
+presses **Quitar bloqueo**. Kite re-reads the file afterwards and reports the
+applied list, the staged list, and whether a change is pending.
+
+Hosts entries are **exact**, so `roblox.com` does not cover `www.roblox.com`.
+The admin panel includes a recommended list with common subdomains, and you can
+add more. For true wildcard blocking, use a local DNS filter or a managed DNS
+provider in addition to this list. A hosts block also does not stop direct-IP
+connections, a VPN, an alternate resolver, or DNS-over-HTTPS inside an app.
+
 ## Network and content policy
 
-Kite allows only exact HTTPS origins in the parent settings list. It does not
-inspect page content. If you need content filtering, put the device behind a
-filtering DNS resolver or proxy in addition to Kite's allow-list.
+Kite allows only exact HTTPS origins in the parent settings list. A website
+shortcut opens in an installed Chrome (app window) or Firefox, falling back to
+Kite's built-in window only when neither browser is installed. Kite checks the
+initial URL, but an external browser can then navigate anywhere, so OS-level
+domain blocking and a filtering DNS resolver or proxy are the remaining network
+guards. Kite does not inspect page content.
 
-Do not allow sites that require:
+The built-in fallback window cannot use:
 
 - camera or microphone access,
 - geolocation,

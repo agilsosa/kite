@@ -54,6 +54,13 @@ const api: KiteApi = {
   sync: {
     status: () => ipcRenderer.invoke(IPC.syncStatus),
     apply: (endpoint) => ipcRenderer.invoke(IPC.syncApply, endpoint),
+    filesStatus: () => ipcRenderer.invoke(IPC.syncFilesStatus),
+    files: () => ipcRenderer.invoke(IPC.syncFiles),
+  },
+  systemBlock: {
+    status: () => ipcRenderer.invoke(IPC.systemBlockStatus),
+    apply: () => ipcRenderer.invoke(IPC.systemBlockApply),
+    clear: () => ipcRenderer.invoke(IPC.systemBlockClear),
   },
   system: {
     version: () => ipcRenderer.invoke(IPC.systemVersion),

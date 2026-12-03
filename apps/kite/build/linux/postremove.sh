@@ -11,7 +11,9 @@ case "${1:-}" in
   remove | purge | 0)
     rm -f \
       /usr/lib/kite/kite-update \
-      /usr/share/polkit-1/rules.d/50-kite-update.rules
+      /usr/share/polkit-1/rules.d/50-kite-update.rules \
+      /usr/lib/kite/kite-block \
+      /usr/share/polkit-1/rules.d/50-kite-block.rules
     ;;
 esac
 

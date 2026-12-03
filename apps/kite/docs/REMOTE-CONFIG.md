@@ -35,6 +35,8 @@ A successful response **replaces every parent-managed value**:
 - `childName`
 - `volumeCap`
 - `allowedOrigins`
+- `blockedDomains` (only when the response includes it; otherwise the current
+  staged list is kept)
 - `allowedApps`
 - `features`
 - `parentPin` (only when the response includes it; otherwise the current PIN
@@ -60,6 +62,12 @@ when omitted, so a server that does not manage PINs keeps working unchanged.
   "parentPin": "4821",
   "volumeCap": 45,
   "allowedOrigins": ["https://pbskids.org", "https://www.starfall.com"],
+  "blockedDomains": [
+    "roblox.com",
+    "www.roblox.com",
+    "youtube.com",
+    "www.youtube.com"
+  ],
   "allowedApps": [
     {
       "id": "firefox",
@@ -97,16 +105,17 @@ is in [`remote-config.example.json`](remote-config.example.json).
 
 ## Fields
 
-| Field            | Type             | Required | Rules                                                                                                                                                               |
-| ---------------- | ---------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schemaVersion`  | integer          | Yes      | Must be `1`. A different value is rejected as incompatible.                                                                                                         |
-| `revision`       | string or number | No       | 1–100 characters after trimming. Stored and shown in parent settings. Useful for cache busting and support.                                                         |
-| `childName`      | string           | Yes      | 1–40 characters after trimming.                                                                                                                                     |
-| `parentPin`      | string           | No       | 4–8 digits, for example `"4821"`. When present, Kite hashes it locally with a fresh salt and replaces the current adult PIN. When omitted, the current PIN is kept. |
-| `volumeCap`      | integer          | Yes      | `0`–`100`. This is the maximum volume Kite allows and the profile's volume setting. Kite has no separate startup volume.                                            |
-| `allowedOrigins` | string[]         | Yes      | At most 50. Each value must be an `https://` URL; Kite stores only its origin, for example `https://example.com`. Duplicates are removed.                           |
-| `allowedApps`    | object[]         | Yes      | At most 30. See the app fields below.                                                                                                                               |
-| `features`       | object           | No       | Reserved for future server-driven features. Stored unchanged by this version. Maximum 64 KiB, nesting depth 4, 50 keys per object, 50 items per array.              |
+| Field            | Type             | Required | Rules                                                                                                                                                                                                                                                             |
+| ---------------- | ---------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schemaVersion`  | integer          | Yes      | Must be `1`. A different value is rejected as incompatible.                                                                                                                                                                                                       |
+| `revision`       | string or number | No       | 1–100 characters after trimming. Stored and shown in parent settings. Useful for cache busting and support.                                                                                                                                                       |
+| `childName`      | string           | Yes      | 1–40 characters after trimming.                                                                                                                                                                                                                                   |
+| `parentPin`      | string           | No       | 4–8 digits, for example `"4821"`. When present, Kite hashes it locally with a fresh salt and replaces the current adult PIN. When omitted, the current PIN is kept.                                                                                               |
+| `volumeCap`      | integer          | Yes      | `0`–`100`. This is the maximum volume Kite allows and the profile's volume setting. Kite has no separate startup volume.                                                                                                                                          |
+| `allowedOrigins` | string[]         | Yes      | At most 50. Each value must be an `https://` URL; Kite stores only its origin, for example `https://example.com`. Duplicates are removed.                                                                                                                         |
+| `blockedDomains` | string[]         | No       | At most 300 exact hostnames for the OS-level block. Lowercase DNS names with at least one dot; `*.` is stripped and ports, paths, and IP addresses are rejected. Duplicates are removed and the list is sorted. When omitted, Kite keeps the current staged list. |
+| `allowedApps`    | object[]         | Yes      | At most 30. See the app fields below.                                                                                                                                                                                                                             |
+| `features`       | object           | No       | Reserved for future server-driven features. Stored unchanged by this version. Maximum 64 KiB, nesting depth 4, 50 keys per object, 50 items per array.                                                                                                            |
 
 Unknown **top-level** fields are ignored, so a newer server can add metadata
 without breaking older clients. Add actual settings that Kite should act on
@@ -175,6 +184,43 @@ Las rutas de "Firefox" incluyen una plataforma no válida: darwin
 Paths are still machine-specific. Return paths that exist on the target kiosk,
 or return different profiles per device/site from the server side.
 
+## OS-level domain blocking
+
+`blockedDomains` is declarative: the admin panel publishes a list and Kite
+**stages** it. The list is not applied automatically, because the write needs an
+administrator password. A parent unlocks the adult PIN, opens **Equipo**, and
+presses **Aplicar bloqueo del sistema** (or **Quitar bloqueo**). The OS then
+shows a polkit, UAC, or macOS administrator prompt.
+
+Kite writes a marked block into the platform hosts file:
+
+```text
+# BEGIN KITE MANAGED BLOCK
+0.0.0.0 roblox.com
+:: roblox.com
+0.0.0.0 www.roblox.com
+:: www.roblox.com
+# END KITE MANAGED BLOCK
+```
+
+Existing hosts entries are preserved, and removing the block deletes only lines
+between those markers. The helper is fixed and root-owned on Linux
+(`/usr/lib/kite/kite-block`, called with `pkexec`) and ships outside `app.asar`
+on Windows and macOS. Kite never sends a script, a shell command, or a hosts
+path through the remote response.
+
+**Hosts entries are exact.** `roblox.com` does not block `www.roblox.com`,
+`api.roblox.com`, or any other subdomain. Include every hostname that should be
+blocked. True wildcard blocking needs a local DNS filter or a managed DNS
+provider and is not implemented by this version. The admin panel ships a
+recommended list with common subdomains for Roblox, YouTube, social networks,
+browser game portals, and Minecraft.
+
+Because this is a hosts file, it blocks name resolution in every application on
+the device, not only inside Kite. It does not block direct-IP connections or
+bypasses such as a VPN, a different DNS resolver, or an app that embeds its own
+resolution. Use OS network policy for those cases.
+
 ## Future features
 
 `features` is the extension point. It is an arbitrary JSON object with the size
@@ -197,6 +243,38 @@ Keep feature names namespaced and treat missing keys as disabled/empty so older
 clients remain compatible. Do not use `features` for values that this version
 already validates, such as `childName` or `volumeCap`.
 
+## Shared files
+
+Kite also mirrors files published by the admin panel. The file API lives at the
+origin of the configured endpoint:
+
+| Request                 | Purpose                                           |
+| ----------------------- | ------------------------------------------------- |
+| `GET /api/files`        | JSON manifest: `{ "files": [ ... ] }`.            |
+| `GET /api/files/<path>` | File bytes. `<path>` uses `/` and is URL-encoded. |
+
+Each manifest entry has `path`, `size`, `uploadedAt`, and `etag`. Kite:
+
+- downloads a file when its ETag or size changes, or the local copy is missing,
+- keeps files whose ETag and size are unchanged,
+- deletes local files that were previously synced but are no longer in the
+  manifest, and
+- never deletes files the child added to the folder by other means.
+
+The folder is `Kite` inside the device's Documents directory, for example
+`~/Documents/Kite` on Linux. It is visible from the built-in **Archivos** app.
+Kite checks for changes 30 seconds after startup and then every 10 minutes, and
+the parent can press **Sincronizar archivos** in **Ajustes de adultos →
+Sincronización**.
+
+Files are limited to 25 MiB each, 2,000 entries per manifest, 12 folder levels,
+and 180 characters per path segment. Paths may not contain hidden segments,
+`..`, backslashes, or control characters. A failed download leaves the previous
+local copy in place and prevents deletions from that run.
+
+The manifest and file bytes are public, like the profile endpoint. Do not upload
+private material until the sync API supports device authentication.
+
 ## Validation and errors
 
 All validation happens before anything is written. The parent sees a Spanish
@@ -208,6 +286,8 @@ error for the first problem found, for example:
 - `La versión del formato de sincronización no es compatible. Se esperaba schemaVersion 1.`
 - `El PIN de adultos debe tener de 4 a 8 dígitos`
 - `El sitio web en la posición 2 no es válido: Los sitios web deben usar HTTPS`
+- `El dominio bloqueado en la posición 2 no es válido: El dominio "https://roblox.com" no es válido. Escribe solo el nombre, por ejemplo www.ejemplo.com.`
+- `No se permiten más de 300 dominios bloqueados`
 - `La aplicación "Firefox" usa un id repetido (firefox)`
 - `La aplicación "Firefox" no tiene una ruta para Linux`
 - `Las rutas de "Firefox" deben ser un objeto`
@@ -227,6 +307,8 @@ endpoint and the server that serves it:
 - Do not let the response be editable by the child or an untrusted party.
 - Use a stable, versioned URL and return only JSON.
 - Treat write access to the endpoint as equivalent to knowing the adult PIN.
+  Write access can also stage arbitrary domain blocks, which a parent then
+  approves with an administrator password.
 - Do not log PIN values, and avoid serving them from a URL the child can reach.
 - Kite does not sign or verify the response, and it does not authenticate to
   the endpoint in this version.

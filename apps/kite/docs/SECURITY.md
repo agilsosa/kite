@@ -123,6 +123,38 @@ from its Home button, `Escape`, or the taskbar Kite home button.
 - There is no PIN recovery path other than deleting the Kite config or
   configuring a sync endpoint that sends a new PIN.
 
+### OS-level domain blocking
+
+The remote profile can publish `blockedDomains`, an exact-hostname list that
+Kite stages locally. It is never applied automatically:
+
+- Only the main-window, parent-unlocked IPC handlers can request the status,
+  apply, or clear operations.
+- The renderer supplies no domain list and no command. The main process reads
+  the staged, validated configuration and passes it to a fixed privileged
+  helper.
+- Linux ships `/usr/lib/kite/kite-block`, installed root-owned by the package
+  post-install script. `pkexec` prompts for an administrator password through a
+  polkit rule that deliberately returns `AUTH_ADMIN` instead of auto-approving.
+- Windows ships `kite-block.ps1` outside `app.asar`. A standard-user process
+  re-launches it through `Start-Process -Verb RunAs`, so the UAC prompt is the
+  authorization boundary.
+- macOS runs the bundled shell helper through `osascript` with administrator
+  privileges.
+- Every helper accepts only `apply`, `clear`, or `status`; validates each
+  hostname against a strict DNS-label pattern; caps the list at 300 entries;
+  writes only the marked block in the platform hosts file; preserves existing
+  lines; and removes only its own markers. There is no caller-supplied hosts
+  path, script, URL, or package.
+- After writing, Kite re-reads the hosts file and compares it with the staged
+  list. The UI reports the applied list, the staged list, the last apply time,
+  and whether a change is pending.
+
+Hosts entries are exact, not wildcards. `roblox.com` does not block
+`www.roblox.com`. The admin panel ships a curated list and the docs require every
+subdomain to be listed. A hosts block does not stop direct-IP connections, a VPN,
+an alternate resolver, or an app that bypasses the system resolver.
+
 ### Navigation and new windows
 
 `src/main/security.ts`:
@@ -138,6 +170,21 @@ from its Home button, `Escape`, or the taskbar Kite home button.
   accepted outside the rules above.
 - Child windows close on `Escape` or via the injected Home button, which is
   intercepted as a navigation to an internal sentinel URL.
+
+### Website shortcuts outside Kite
+
+`src/main/ipcHandlers.ts` validates an allowed origin, then
+`src/main/externalBrowser.ts` opens it in the first installed browser:
+
+- Chrome via `--app=<url>` (a chromeless app window), otherwise Firefox via
+  `--new-window <url>`.
+- Detection is Chrome first, then Firefox: `PATH` on Linux, standard install
+  directories on Windows, and `/Applications` or `~/Applications` on macOS.
+- If no browser is found, or it fails to spawn, Kite falls back to the sandboxed
+  child window above.
+- Once the external browser owns the page, Kite cannot enforce the allow-list,
+  block downloads, or inject the Home button. The OS-level hosts block and the
+  kiosk account remain the only guards; this is a deliberate trade-off.
 
 ### Permissions and devices
 
@@ -170,9 +217,11 @@ camera/microphone access will not work, by design.
 - Kite is deliberately not always-on-top. Launched apps appear above it, and
   the child switches between them with the in-window taskbar. Closing an app
   reveals Kite again.
-- The Files app and website windows are separate sandboxed BrowserWindows. The
-  Files window is app-sized so the taskbar stays visible; both kinds are listed
-  in the taskbar and are destroyed by the taskbar Kite home button.
+- The Files app is a separate sandboxed BrowserWindow. It is app-sized so the
+  taskbar stays visible, is listed in the taskbar, and is destroyed by the
+  taskbar Kite home button. Website shortcuts normally open in an installed
+  Chrome (app window) or Firefox, outside Kite; a sandboxed child window is used
+  only when neither browser is installed.
 - Layout is re-applied when the display configuration changes.
 - On Sway, Wayland ignores client-requested positions, so the main process asks
   `swaymsg` for the usable workspace and moves Kite's windows there. Launched
@@ -195,6 +244,10 @@ camera/microphone access will not work, by design.
   behave however it wants. Choose apps carefully and use OS-level kiosk mode.
   A native app can also cover Kite's in-window taskbar, and on some compositors
   it may ignore the size Kite requests.
+- **External websites are outside the sandbox.** Website shortcuts open in
+  Chrome or Firefox when installed. The allowed-origin list only gates the
+  initial URL; the browser can then navigate anywhere, and Kite cannot close it
+  from its taskbar.
 - **Window placement is compositor-specific.** Sway is supported explicitly.
   Other Wayland compositors may ignore Kite's requested window position or keep
   launched apps behind it; use a single-window compositor or add your own window
@@ -221,12 +274,38 @@ camera/microphone access will not work, by design.
   that is not acceptable.
 - **Wi-Fi and volume depend on OS tools.** Failures are reported in the UI;
   they do not crash the kiosk.
+- **Linux Wi-Fi passwords pass through `nmcli`.** Kite deletes stale
+  NetworkManager profiles for an SSID before connecting and after a failed
+  attempt, so a mistyped password does not block later retries. The password is
+  passed as a command-line argument to `nmcli`, so another process running as
+  the same OS user could observe it briefly; keep the kiosk account isolated.
 - **The file explorer sees whatever is in Documents and Downloads.** The child
   can read any non-hidden file in those two folders that matches the preview
   rules, including files another app saved there. Keep private material out of
   those folders or use OS permissions. Text previews are capped at 256 KB and
   images at 12 MB; larger files and unsupported formats are listed but not
   shown.
+- **Files published from the admin panel are public.** The manifest and file
+  bytes are served without device authentication, and Kite writes them to
+  `Documents/Kite`. Do not upload private material until the sync API supports
+  per-device credentials.
+- **Domain blocking is exact-host, not wildcard.** A hosts entry for
+  `roblox.com` does not cover `www.roblox.com` or any other subdomain. List every
+  hostname that must be blocked. True `*.domain` filtering needs a local DNS
+  service or a managed DNS provider and is not part of this version.
+- **Domain blocking needs an administrator prompt.** The kiosk user normally does
+  not know the administrator password, which is intentional: an adult applies
+  the staged list from the parent settings. If the kiosk account is not an
+  administrator, the polkit/UAC dialog may require an admin account to
+  authenticate or the change may need to be applied from an admin session.
+- **The remote sync endpoint is public and unauthenticated.** A change to
+  `blockedDomains` is only staged; it cannot execute a command or apply itself.
+  A parent still has to approve the privileged write, but the staged list can be
+  altered by anyone who controls the endpoint response.
+- **Hosts blocking is not a network jail.** Direct-IP connections, a VPN, a
+  different DNS resolver, DNS-over-HTTPS inside an app, or a tampered hosts file
+  can bypass it. Combine it with OS network policy, a filtering resolver, and
+  file/administrator permissions.
 
 ## Hardening checklist
 
@@ -238,5 +317,7 @@ Before shipping a device:
 - [ ] Enable full-disk encryption.
 - [ ] Code-sign the installer and app.
 - [ ] Review the allowed app and website lists.
+- [ ] Sync the profile, then apply the staged domain block from **Equipo** and
+      confirm the administrator prompt.
 - [ ] Create a parent PIN and store it safely.
 - [ ] Run the acceptance checklist in `docs/ACCEPTANCE.md`.

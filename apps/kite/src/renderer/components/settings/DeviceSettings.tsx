@@ -4,6 +4,7 @@ import { Switch } from '@base-ui/react/switch';
 import { useState } from 'react';
 import { errorMessage } from '../../lib/format';
 import { Button } from '../Button';
+import { DomainBlockingSettings } from './DomainBlockingSettings';
 import { UpdatesSettings } from './UpdatesSettings';
 
 interface DeviceSettingsProps {
@@ -56,6 +57,7 @@ export function DeviceSettings({
           min={0}
           onValueChange={onVolumeCapChange}
           step={5}
+          thumbAlignment="edge"
           value={volumeCap}
         >
           <div className="flex items-center justify-between gap-4">
@@ -89,13 +91,15 @@ export function DeviceSettings({
           <Switch.Root
             aria-label="Teclado en pantalla"
             checked={childKeyboard}
-            className="relative mt-1 h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-ink bg-paper transition data-[checked]:bg-leaf"
+            className="relative mt-1 h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-ink bg-paper p-0.5 transition data-[checked]:bg-leaf"
             onCheckedChange={onChildKeyboardChange}
           >
-            <Switch.Thumb className="block h-5 w-5 translate-x-1 rounded-full border-2 border-ink bg-marigold transition data-[checked]:translate-x-6 data-[checked]:bg-paper" />
+            <Switch.Thumb className="block h-5 w-5 rounded-full border-2 border-ink bg-marigold transition data-[checked]:translate-x-5 data-[checked]:bg-paper" />
           </Switch.Root>
         </div>
       </div>
+
+      <DomainBlockingSettings />
 
       <UpdatesSettings />
 

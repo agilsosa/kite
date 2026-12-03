@@ -14,6 +14,8 @@ import { HomeScreen, type HomeNotice } from './screens/HomeScreen';
 import { Button } from './components/Button';
 import { Taskbar } from './Taskbar';
 
+type GateIntent = 'settings' | 'quit';
+
 function LoadingScreen({
   error,
   onRetry,
@@ -68,19 +70,29 @@ export function App() {
   const { status: battery } = useBatteryStatus();
 
   const [gateOpen, setGateOpen] = useState(false);
+  const [gateIntent, setGateIntent] = useState<GateIntent>('settings');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notice, setNotice] = useState<HomeNotice | null>(null);
 
-  const openGate = useCallback(() => {
+  const openGate = useCallback((intent: GateIntent = 'settings') => {
     setNotice(null);
+    setGateIntent(intent);
     setGateOpen(true);
   }, []);
 
   const handleUnlocked = useCallback(() => {
     setGateOpen(false);
-    setSettingsOpen(true);
     void refreshParent();
-  }, [refreshParent]);
+
+    if (gateIntent === 'quit') {
+      void window.api.system.quit().catch((cause: unknown) => {
+        setNotice({ tone: 'error', message: errorMessage(cause) });
+      });
+      return;
+    }
+
+    setSettingsOpen(true);
+  }, [gateIntent, refreshParent]);
 
   const handleSettingsOpenChange = useCallback(
     (open: boolean) => {
@@ -163,7 +175,10 @@ export function App() {
         )}
       </div>
 
-      <Taskbar onRequestParent={openGate} />
+      <Taskbar
+        onRequestParent={openGate}
+        onRequestQuit={() => openGate('quit')}
+      />
 
       {config ? (
         <>
@@ -172,6 +187,7 @@ export function App() {
             onOpenChange={setGateOpen}
             onUnlocked={handleUnlocked}
             open={gateOpen}
+            purpose={gateIntent === 'quit' ? 'cerrar Kite' : undefined}
           />
 
           <ParentSettingsDialog

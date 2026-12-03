@@ -5,6 +5,12 @@
   "parentPin": "4821",
   "volumeCap": 45,
   "allowedOrigins": ["https://pbskids.org", "https://www.starfall.com"],
+  "blockedDomains": [
+    "roblox.com",
+    "www.roblox.com",
+    "youtube.com",
+    "www.youtube.com"
+  ],
   "allowedApps": [
     {
       "id": "firefox",

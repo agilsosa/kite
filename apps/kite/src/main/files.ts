@@ -208,6 +208,11 @@ async function resolveRootPath(folder: FileRootId): Promise<string> {
   return path.join(home, ROOTS[folder].folder);
 }
 
+/** Absolute path of the Documents folder, honoring the XDG user dir on Linux. */
+export async function getDocumentsRootPath(): Promise<string> {
+  return resolveRootPath('documents');
+}
+
 function parseRoot(value: unknown): FileRootId {
   if (value === 'documents' || value === 'downloads') {
     return value;

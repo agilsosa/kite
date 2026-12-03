@@ -60,6 +60,7 @@ Fill this in before starting.
 | W-09 | P3       | Packaging      | No app/setup icon or code signing; default Electron icon and SmartScreen warnings.                                                                     | Open                          |
 | W-10 | P3       | Apps           | `.lnk`, UWP/Store apps, and `.bat`/`.cmd` targets are not launchable via `spawn`.                                                                      | Open                          |
 | W-11 | P3       | UI             | Injected child-window button still says "Home" instead of "Inicio".                                                                                    | Open                          |
+| W-12 | P2       | Domain block   | Hosts-file blocking and the UAC helper have not been exercised on Windows.                                                                             | Open                          |
 
 ## W-01 — System volume does not work (P1)
 
@@ -368,10 +369,62 @@ button.setAttribute('aria-label', 'Return to Kite home');
 
 The rest of the UI and `ACCEPTANCE.md` say **Inicio**.
 
+Website shortcuts normally open in Chrome or Firefox; this button exists only in
+the built-in fallback window used when neither browser is installed.
+
 **Checks:**
 
-- [ ] Open an allowed website and confirm the injected button reads "Inicio".
+- [ ] Without Chrome or Firefox installed, open an allowed website and confirm
+      the injected button reads "Inicio".
 - [ ] Confirm its accessibility label is Spanish.
+
+## W-12 — OS-level domain blocking and UAC (P2)
+
+**Expected:** a parent can apply the `blockedDomains` list from the admin
+profile, Windows shows a UAC prompt, the marked block appears in the hosts file,
+and existing entries are preserved.
+
+**Known issues:**
+
+- `build/windows/kite-block.ps1` is shipped through `extraResource`, outside
+  `app.asar`. Confirm it is present under `resources\windows\`.
+- The helper re-launches itself with `Start-Process -Verb RunAs`. A standard
+  user must be able to complete UAC with an administrator account. If UAC is
+  disabled or credentials cannot be entered, the change fails with a Spanish
+  message.
+- Hosts entries are exact. `roblox.com` does not block `www.roblox.com`; the
+  recommended list includes common subdomains, but the tester must verify the
+  domains that matter.
+- The helper rewrites the whole hosts file with UTF-8 without a BOM and flushes
+  DNS. Confirm other tools' entries survive and that comments/encoding are not
+  corrupted on the target image.
+- Direct IP connections, a VPN, DNS-over-HTTPS inside an app, or a manually
+  replaced hosts file can bypass this block. That is a documented limitation,
+  not a test failure.
+
+**Checks:**
+
+- [ ] Publish a profile with `blockedDomains` containing `example.com`,
+      `www.example.com`, and one unrelated test host.
+- [ ] Sync from **Ajustes de adultos → Sincronización**. **Equipo** reports
+      pending changes and shows the same list.
+- [ ] Press **Aplicar bloqueo del sistema**. Windows shows UAC.
+- [ ] Cancel UAC. Kite reports that the change was not authorized and the hosts
+      file is unchanged.
+- [ ] Press it again and approve UAC.
+- [ ] Open `C:\Windows\System32\drivers\etc\hosts`. Only one marked Kite block
+      exists and previous entries are intact.
+- [ ] Resolve `example.com` and `www.example.com` (`ping`, `Resolve-DnsName`);
+      both fail or resolve to `0.0.0.0`.
+- [ ] Resolve an unrelated host; it still works.
+- [ ] Press **Quitar bloqueo** and approve UAC. The marked block disappears and
+      the unrelated entries remain.
+- [ ] Apply twice without changing the list. The hosts file stays stable.
+- [ ] Add a URL, an IP address, and a wildcard to the admin list. Publishing
+      rejects URLs/IPs; `*.example.com` is normalized to `example.com`.
+
+**Pass criteria:** UAC is required, the exact list is applied and removed, other
+hosts entries survive, and the UI reports applied/pending state correctly.
 
 ## End-to-end sequence
 
@@ -386,13 +439,17 @@ the deployed kiosk profile.
 5. [ ] Launch Firefox; raise it from the taskbar; close it (W-02).
 6. [ ] Open Archivos; browse, preview an image and a text file; close it
        (W-08).
-7. [ ] Open an allowed website; close it with **Inicio** and with Escape.
-8. [ ] Try Win, Alt+Tab, Ctrl+Esc, Ctrl+Shift+Esc, Alt+F4 under the kiosk policy
+7. [ ] Open an allowed website; confirm it opens in Chrome (app window) or
+       Firefox. On a test image with neither browser, confirm the fallback
+       window closes with **Inicio** and with Escape.
+8. [ ] Apply and remove the OS domain block, including cancelling UAC once
+       (W-12).
+9. [ ] Try Win, Alt+Tab, Ctrl+Esc, Ctrl+Shift+Esc, Alt+F4 under the kiosk policy
        (W-06).
-9. [ ] Lock the parent gate, try five wrong PINs, confirm the lockout, then
-       unlock.
-10. [ ] Restart from the power menu; after boot, Kite returns.
-11. [ ] Install an update; reboot; confirm auto-launch (W-03).
+10. [ ] Lock the parent gate, try five wrong PINs, confirm the lockout, then
+        unlock.
+11. [ ] Restart from the power menu; after boot, Kite returns.
+12. [ ] Install an update; reboot; confirm auto-launch (W-03).
 
 ## Results log
 
@@ -406,6 +463,8 @@ These are intentional or already documented; do not file them as new findings
 unless the decision changes:
 
 - Native apps run outside Kite's sandbox, and Firefox can reach any website.
+- Website shortcuts open in Chrome or Firefox when installed, outside Kite's
+  sandbox; the allow-list only gates the initial URL.
 - Ctrl+Alt+Del and the secure attention sequence cannot be intercepted by
   Electron; OS policy is required.
 - Kite's taskbar is drawn inside its window and can be covered by a native app.

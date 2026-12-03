@@ -43,9 +43,10 @@
     background-size: 26px 26px;
   }
 
+  /* The launcher is pointer/touch driven, so suppress the focus outline
+     entirely instead of falling back to the browser's default ring. */
   *:focus-visible {
-    outline: 3px solid var(--color-coral);
-    outline-offset: 3px;
+    outline: none;
   }
 
   ::selection {

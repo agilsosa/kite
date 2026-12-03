@@ -1,6 +1,6 @@
 import { Input } from '@base-ui/react/input';
 import { useEffect, useState } from 'react';
-import type { SyncInfo, SyncResult } from '../../../shared/types';
+import type { FileSyncInfo, SyncInfo, SyncResult } from '../../../shared/types';
 import { errorMessage } from '../../lib/format';
 import { Button } from '../Button';
 import { RefreshIcon } from '../icons';
@@ -26,20 +26,24 @@ function formatSyncDate(timestamp: number | null): string {
 export function SyncSettings({ onApplied }: SyncSettingsProps) {
   const [endpoint, setEndpoint] = useState('');
   const [info, setInfo] = useState<SyncInfo | null>(null);
+  const [fileInfo, setFileInfo] = useState<FileSyncInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const [fileSyncing, setFileSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [fileDone, setFileDone] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
 
-    window.api.sync
-      .status()
-      .then((next) => {
+    Promise.all([window.api.sync.status(), window.api.sync.filesStatus()])
+      .then(([next, nextFileInfo]) => {
         if (!cancelled) {
           setInfo(next);
           setEndpoint(next.endpoint ?? '');
+          setFileInfo(nextFileInfo);
           setLoading(false);
         }
       })
@@ -58,7 +62,9 @@ export function SyncSettings({ onApplied }: SyncSettingsProps) {
   const apply = async () => {
     setSyncing(true);
     setError(null);
+    setFileError(null);
     setDone(null);
+    setFileDone(null);
 
     try {
       const result = await window.api.sync.apply(endpoint);
@@ -70,10 +76,39 @@ export function SyncSettings({ onApplied }: SyncSettingsProps) {
           ? 'Datos y PIN de adultos actualizados desde el servidor.'
           : 'Datos actualizados desde el servidor.',
       );
+
+      if (result.files) {
+        setFileInfo(result.files.info);
+        setFileDone(
+          `Archivos: ${result.files.downloaded} descargados, ${result.files.deleted} borrados y ${result.files.unchanged} sin cambios.`,
+        );
+      }
+
+      if (result.filesError) {
+        setFileError(result.filesError);
+      }
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
       setSyncing(false);
+    }
+  };
+
+  const syncFiles = async () => {
+    setFileSyncing(true);
+    setFileError(null);
+    setFileDone(null);
+
+    try {
+      const result = await window.api.sync.files();
+      setFileInfo(result.info);
+      setFileDone(
+        `Archivos: ${result.downloaded} descargados, ${result.deleted} borrados y ${result.unchanged} sin cambios.`,
+      );
+    } catch (cause) {
+      setFileError(errorMessage(cause));
+    } finally {
+      setFileSyncing(false);
     }
   };
 
@@ -83,10 +118,13 @@ export function SyncSettings({ onApplied }: SyncSettingsProps) {
         <h3 className="text-lg font-black">Configuración desde el servidor</h3>
         <p className="mt-1 max-w-2xl text-sm font-semibold text-ink-soft">
           La API debe devolver el estado completo del perfil. Al actualizar se
-          reemplazan el nombre, el volumen máximo, las aplicaciones y los sitios
-          web actuales. El PIN de adultos solo cambia si la API incluye el campo
-          opcional <span className="font-black">parentPin</span>; si no lo
-          incluye, se mantiene el PIN actual.
+          reemplazan el nombre, el volumen máximo, las aplicaciones, los sitios
+          web y la lista de dominios bloqueados. El PIN de adultos solo cambia
+          si la API incluye el campo opcional{' '}
+          <span className="font-black">parentPin</span>; si no lo incluye, se
+          mantiene el PIN actual. Los dominios se aplican al sistema desde la
+          pestaña <span className="font-black">Equipo</span> con una contraseña
+          de administrador.
         </p>
 
         <div className="mt-4 rounded-xl border-2 border-marigold bg-marigold/20 p-3 text-sm font-semibold">
@@ -147,6 +185,57 @@ export function SyncSettings({ onApplied }: SyncSettingsProps) {
       </section>
 
       <section className="rounded-2xl border-2 border-ink/15 bg-white/40 p-4">
+        <h3 className="text-lg font-black">Archivos compartidos</h3>
+        <p className="mt-1 max-w-2xl text-sm font-semibold text-ink-soft">
+          El panel de adultos puede publicar archivos y Kite los copia a una
+          carpeta del equipo. Las ediciones y los borrados del panel también se
+          aplican aquí. Kite comprueba la carpeta automáticamente cada pocos
+          minutos.
+        </p>
+
+        <dl className="mt-4 grid gap-2 text-sm font-semibold sm:grid-cols-2">
+          <div>
+            <dt className="text-ink-soft">Carpeta en este equipo</dt>
+            <dd className="break-all font-black">{fileInfo?.folder ?? '—'}</dd>
+          </div>
+          <div>
+            <dt className="text-ink-soft">Archivos sincronizados</dt>
+            <dd className="font-black">{fileInfo?.fileCount ?? 0}</dd>
+          </div>
+          <div>
+            <dt className="text-ink-soft">Última sincronización de archivos</dt>
+            <dd className="font-black">
+              {formatSyncDate(fileInfo?.lastSyncedAt ?? null)}
+            </dd>
+          </div>
+        </dl>
+
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <Button
+            disabled={fileSyncing || !info?.endpoint}
+            onClick={() => void syncFiles()}
+            variant="secondary"
+          >
+            <RefreshIcon
+              className={`h-5 w-5 ${fileSyncing ? 'animate-spin' : ''}`.trim()}
+            />
+            {fileSyncing ? 'Sincronizando…' : 'Sincronizar archivos'}
+          </Button>
+        </div>
+
+        {fileDone ? (
+          <p className="mt-3 font-bold text-leaf" role="status">
+            {fileDone}
+          </p>
+        ) : null}
+        {fileError ? (
+          <p className="mt-3 font-bold text-coral" role="alert">
+            {fileError}
+          </p>
+        ) : null}
+      </section>
+
+      <section className="rounded-2xl border-2 border-ink/15 bg-white/40 p-4">
         <h3 className="text-lg font-black">Formato esperado</h3>
         <p className="mt-1 text-sm font-semibold text-ink-soft">
           La respuesta debe ser un objeto JSON con estos campos:
@@ -175,6 +264,12 @@ export function SyncSettings({ onApplied }: SyncSettingsProps) {
               allowedOrigins
             </code>{' '}
             — lista de sitios HTTPS.
+          </li>
+          <li>
+            <code className="rounded bg-ink/10 px-1.5 py-0.5 font-black">
+              blockedDomains
+            </code>{' '}
+            — opcional, dominios exactos para el bloqueo del sistema operativo.
           </li>
           <li>
             <code className="rounded bg-ink/10 px-1.5 py-0.5 font-black">

@@ -113,21 +113,21 @@ export function AppsSection({ apps, onChange }: AppsSectionProps) {
       icon={<AppIcon className="h-5 w-5" icon="gamepad" />}
       title="Aplicaciones permitidas"
     >
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3">
         {apps.length === 0 ? (
-          <p className="rounded-2xl border-2 border-dashed border-ink/25 p-5 font-semibold text-ink-soft">
+          <p className="rounded-2xl border-2 border-dashed border-ink/25 p-4 text-sm font-semibold text-ink-soft">
             Aún no hay aplicaciones nativas. Añade una y completa sus rutas para
             Linux y Windows.
           </p>
         ) : (
           apps.map((app, index) => (
             <article
-              className="rounded-[1.75rem] border-2 border-ink/20 bg-white/40 p-4"
+              className="rounded-xl border-2 border-ink/20 bg-white/40 p-3.5"
               key={app.id}
             >
               <div className="flex items-start gap-3">
-                <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-marigold shadow-kite-sm">
-                  <AppIcon className="h-7 w-7" icon={app.icon} />
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border-2 border-ink bg-marigold shadow-kite-sm">
+                  <AppIcon className="h-6 w-6" icon={app.icon} />
                 </span>
 
                 <label className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm font-extrabold">
@@ -155,11 +155,11 @@ export function AppsSection({ apps, onChange }: AppsSectionProps) {
                   size="icon"
                   variant="ghost"
                 >
-                  <Trash2 className="h-5 w-5" />
+                  <Trash2 className="h-4 w-4" />
                 </Button>
               </div>
 
-              <div className="mt-4">
+              <div className="mt-3">
                 <p className="text-sm font-extrabold">Icono</p>
                 <div
                   aria-label={`Icono de la aplicación ${index + 1}`}
@@ -170,7 +170,7 @@ export function AppsSection({ apps, onChange }: AppsSectionProps) {
                     <button
                       aria-checked={app.icon === key}
                       aria-label={APP_ICON_LABELS[key]}
-                      className={`grid h-10 w-10 cursor-pointer place-items-center rounded-xl border-2 transition ${
+                      className={`grid h-9 w-9 cursor-pointer place-items-center rounded-lg border-2 transition ${
                         app.icon === key
                           ? 'border-ink bg-marigold shadow-kite-sm'
                           : 'border-ink/20 bg-white/70 hover:bg-sky/40'
@@ -188,7 +188,7 @@ export function AppsSection({ apps, onChange }: AppsSectionProps) {
                 </div>
               </div>
 
-              <div className="mt-4 grid gap-3 md:grid-cols-2">
+              <div className="mt-3 grid gap-2.5 md:grid-cols-2">
                 <label className="flex flex-col gap-1.5 text-sm font-extrabold">
                   <span>Ruta en Linux</span>
                   <input
@@ -237,7 +237,7 @@ export function AppsSection({ apps, onChange }: AppsSectionProps) {
                 </label>
               </div>
 
-              <div className="mt-4">
+              <div className="mt-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-sm font-extrabold">Argumentos</p>
@@ -256,7 +256,7 @@ export function AppsSection({ apps, onChange }: AppsSectionProps) {
                 </div>
 
                 {app.args.length === 0 ? (
-                  <p className="mt-2 rounded-xl border-2 border-dashed border-ink/20 p-3 text-sm font-semibold text-ink-soft">
+                  <p className="mt-2 rounded-xl border-2 border-dashed border-ink/20 p-2.5 text-xs font-semibold text-ink-soft">
                     Sin argumentos.
                   </p>
                 ) : (

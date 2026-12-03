@@ -1,0 +1,200 @@
+#!/bin/sh
+# Kite's macOS OS-level domain blocking helper.
+#
+# Kite ships this file in the app resources and runs it through osascript with
+# administrator privileges only after a parent unlocks the adult settings. It
+# validates every hostname and writes only the marked Kite-managed block in
+# /etc/hosts. Existing entries are preserved.
+#
+# Usage:
+#   kite-block apply <request-file>
+#   kite-block clear
+#   kite-block status
+
+set -eu
+
+BEGIN_MARK='# BEGIN KITE MANAGED BLOCK'
+END_MARK='# END KITE MANAGED BLOCK'
+MAX_DOMAINS=300
+MAX_DOMAIN_LENGTH=253
+HOSTS_PATH='/etc/hosts'
+
+fail() {
+  printf 'kite-block: %s\n' "$*" >&2
+  exit 1
+}
+
+MODE="${1:-}"
+REQUEST="${2:-}"
+
+case "$MODE" in
+  apply)
+    [ "$#" -eq 2 ] || fail 'Uso: kite-block apply <request-file>'
+    [ -f "$REQUEST" ] || fail 'No se encontró la lista de dominios.'
+    ;;
+  clear)
+    [ "$#" -eq 1 ] || fail 'Uso: kite-block clear'
+    ;;
+  status)
+    [ "$#" -eq 1 ] || fail 'Uso: kite-block status'
+    ;;
+  *)
+    fail 'Uso: kite-block apply <request-file>|clear|status'
+    ;;
+esac
+
+if [ "$MODE" != 'status' ] && [ "$(id -u)" -ne 0 ]; then
+  fail 'El bloqueo debe ejecutarse como root.'
+fi
+
+[ -f "$HOSTS_PATH" ] || fail "No existe el archivo de hosts: $HOSTS_PATH"
+
+WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/kite-block.XXXXXX")" ||
+  fail 'No se pudo crear el directorio de trabajo.'
+
+cleanup() {
+  rm -rf "$WORKDIR"
+}
+
+trap cleanup EXIT HUP INT TERM
+
+valid_domain() {
+  candidate="$1"
+
+  case "$candidate" in
+    '' | *[!a-z0-9.-]* | .* | *. | *..*) return 1 ;;
+  esac
+
+  old_ifs="$IFS"
+  IFS='.'
+  # shellcheck disable=SC2086
+  set -- $candidate
+  IFS="$old_ifs"
+
+  [ "$#" -ge 2 ] || return 1
+
+  for label in "$@"; do
+    case "$label" in
+      '' | -* | *-) return 1 ;;
+    esac
+
+    [ "${#label}" -le 63 ] || return 1
+  done
+
+  return 0
+}
+
+read_domains() {
+  count=0
+
+  while IFS= read -r raw || [ -n "$raw" ]; do
+    domain="$(
+      printf '%s' "$raw" |
+        tr '[:upper:]' '[:lower:]' |
+        tr -d '\r' |
+        sed 's/^[[:space:]]*//; s/[[:space:]]*$//'
+    )"
+
+    [ -n "$domain" ] || continue
+
+    if [ "${#domain}" -gt "$MAX_DOMAIN_LENGTH" ]; then
+      fail "El dominio supera los ${MAX_DOMAIN_LENGTH} caracteres: $raw"
+    fi
+
+    if ! valid_domain "$domain"; then
+      fail "Dominio no válido: $raw"
+    fi
+
+    printf '%s\n' "$domain"
+
+    count=$((count + 1))
+
+    if [ "$count" -gt "$MAX_DOMAINS" ]; then
+      fail "No se pueden bloquear más de ${MAX_DOMAINS} dominios."
+    fi
+  done < "$REQUEST"
+}
+
+strip_managed_block() {
+  target="$1"
+  stripped="$WORKDIR/hosts.stripped"
+
+  awk -v begin="$BEGIN_MARK" -v end="$END_MARK" '
+    $0 == begin { skip = 1; next }
+    $0 == end { skip = 0; next }
+    !skip { print }
+  ' "$HOSTS_PATH" > "$stripped"
+
+  awk '
+    NF { for (i = 0; i < blank; i++) print ""; blank = 0; print; next }
+    { blank++ }
+  ' "$stripped" > "$target"
+}
+
+write_hosts() {
+  block_file="$1"
+  new_file="$WORKDIR/hosts.new"
+
+  strip_managed_block "$new_file"
+
+  if [ -s "$block_file" ]; then
+    {
+      printf '\n%s\n' "$BEGIN_MARK"
+      cat "$block_file"
+      printf '%s\n' "$END_MARK"
+    } >> "$new_file"
+  fi
+
+  cat "$new_file" > "$HOSTS_PATH"
+}
+
+build_block() {
+  while IFS= read -r domain; do
+    [ -n "$domain" ] || continue
+    printf '0.0.0.0 %s\n' "$domain"
+    printf ':: %s\n' "$domain"
+  done < "$1"
+}
+
+flush_dns() {
+  dscacheutil -flushcache >/dev/null 2>&1 || true
+  killall -HUP mDNSResponder >/dev/null 2>&1 || true
+}
+
+case "$MODE" in
+  apply)
+    raw_file="$WORKDIR/domains.raw"
+    sorted_file="$WORKDIR/domains.sorted"
+    block_file="$WORKDIR/block"
+
+    read_domains > "$raw_file"
+    sort -u "$raw_file" > "$sorted_file"
+    count="$(wc -l < "$sorted_file" | tr -d '[:space:]')"
+
+    if [ "$count" -eq 0 ]; then
+      : > "$block_file"
+      write_hosts "$block_file"
+      flush_dns
+      printf 'KITE_BLOCK_CLEARED\n'
+      exit 0
+    fi
+
+    build_block "$sorted_file" > "$block_file"
+    write_hosts "$block_file"
+    flush_dns
+    printf 'KITE_BLOCK_OK count=%s\n' "$count"
+    ;;
+  clear)
+    : > "$WORKDIR/empty"
+    write_hosts "$WORKDIR/empty"
+    flush_dns
+    printf 'KITE_BLOCK_CLEARED\n'
+    ;;
+  status)
+    awk -v begin="$BEGIN_MARK" -v end="$END_MARK" '
+      $0 == begin { inside = 1; next }
+      $0 == end { inside = 0; next }
+      inside && $0 !~ /^[[:space:]]*#/ && NF >= 2 { print tolower($2) }
+    ' "$HOSTS_PATH" | sort -u
+    ;;
+esac

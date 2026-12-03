@@ -11,12 +11,14 @@ import {
   verifyParentPin,
 } from './config';
 import { launchAllowedApp } from './appLauncher';
+import { openInExternalBrowser } from './externalBrowser';
 import { getFileRoots, listFileFolder, readFilePreview } from './files';
 import { sendKeyboardInput } from './keyboard';
 import {
   closeChildWindows,
   focusMainWindow,
   getWindowRecord,
+  isAllowedWebUrl,
   openChildWindow,
   openFilesWindow,
 } from './windowRegistry';
@@ -37,6 +39,12 @@ import {
   openReleasePage,
 } from './updater';
 import { syncFromEndpoint } from './remoteConfig';
+import { getFileSyncStatus, syncFilesFromEndpoint } from './filesSync';
+import {
+  applySystemBlock,
+  clearSystemBlock,
+  getSystemBlockStatus,
+} from './systemBlock';
 import { IPC } from '../shared/ipc';
 import type { KeyboardInput } from '../shared/types';
 import {
@@ -161,11 +169,21 @@ export function registerIpcHandlers(context: IpcContext) {
     await launchAllowedApp(appId);
   });
 
-  ipcMain.handle(IPC.webOpen, (event, rawUrl: unknown) => {
+  ipcMain.handle(IPC.webOpen, async (event, rawUrl: unknown) => {
     assertMainWindowSender(event);
 
     if (typeof rawUrl !== 'string' || rawUrl.length > 2048) {
       throw new Error('Dirección de sitio web no válida');
+    }
+
+    if (!isAllowedWebUrl(rawUrl)) {
+      throw new Error('Ese sitio web no está en la lista de permitidos');
+    }
+
+    // Prefer a real Chrome/Firefox window; fall back to Kite's sandboxed
+    // window when no supported browser is installed.
+    if (await openInExternalBrowser(rawUrl)) {
+      return;
     }
 
     openChildWindow(rawUrl);
@@ -412,7 +430,54 @@ export function registerIpcHandlers(context: IpcContext) {
   ipcMain.handle(IPC.syncApply, async (event, endpoint: unknown) => {
     assertMainWindowSender(event);
     requireParent();
-    return syncFromEndpoint(endpoint);
+    const result = await syncFromEndpoint(endpoint);
+
+    try {
+      const files = await syncFilesFromEndpoint(
+        result.info.endpoint ?? endpoint,
+      );
+
+      return { ...result, files, filesError: null };
+    } catch (cause) {
+      return {
+        ...result,
+        files: null,
+        filesError:
+          cause instanceof Error && cause.message
+            ? cause.message
+            : 'No se pudieron sincronizar los archivos.',
+      };
+    }
+  });
+
+  ipcMain.handle(IPC.syncFilesStatus, async (event) => {
+    assertMainWindowSender(event);
+    requireParent();
+    return getFileSyncStatus();
+  });
+
+  ipcMain.handle(IPC.syncFiles, async (event) => {
+    assertMainWindowSender(event);
+    requireParent();
+    return syncFilesFromEndpoint(getSyncInfo().endpoint);
+  });
+
+  ipcMain.handle(IPC.systemBlockStatus, (event) => {
+    assertMainWindowSender(event);
+    requireParent();
+    return getSystemBlockStatus();
+  });
+
+  ipcMain.handle(IPC.systemBlockApply, async (event) => {
+    assertMainWindowSender(event);
+    requireParent();
+    return applySystemBlock();
+  });
+
+  ipcMain.handle(IPC.systemBlockClear, async (event) => {
+    assertMainWindowSender(event);
+    requireParent();
+    return clearSystemBlock();
   });
 
   ipcMain.handle(IPC.taskbarList, (event) => {

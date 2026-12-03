@@ -60,6 +60,7 @@ export function VolumePopover({
         onValueChange={setLevel}
         onValueCommitted={(value) => onLevelCommit(value)}
         step={1}
+        thumbAlignment="edge"
         value={level}
       >
         <Slider.Label className="sr-only">Volumen</Slider.Label>
@@ -76,10 +77,10 @@ export function VolumePopover({
         <Switch.Root
           aria-label="Silenciar el sonido"
           checked={volume.muted}
-          className="relative h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-ink bg-paper transition data-[checked]:bg-coral"
+          className="relative h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-ink bg-paper p-0.5 transition data-[checked]:bg-coral"
           onCheckedChange={onMutedChange}
         >
-          <Switch.Thumb className="block h-5 w-5 translate-x-1 rounded-full border-2 border-ink bg-marigold transition data-[checked]:translate-x-6 data-[checked]:bg-paper" />
+          <Switch.Thumb className="block h-5 w-5 rounded-full border-2 border-ink bg-marigold transition data-[checked]:translate-x-5 data-[checked]:bg-paper" />
         </Switch.Root>
       </div>
 

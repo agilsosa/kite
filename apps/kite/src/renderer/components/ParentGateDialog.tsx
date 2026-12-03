@@ -10,6 +10,7 @@ interface ParentGateDialogProps {
   onOpenChange: (open: boolean) => void;
   hasPin: boolean;
   onUnlocked: () => void;
+  purpose?: string;
 }
 
 const inputClass =
@@ -20,6 +21,7 @@ export function ParentGateDialog({
   onOpenChange,
   hasPin,
   onUnlocked,
+  purpose = 'cambiar las aplicaciones, los sitios web, el Wi-Fi o el límite de volumen',
 }: ParentGateDialogProps) {
   const [pin, setPin] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -79,8 +81,8 @@ export function ParentGateDialog({
     <Modal
       description={
         hasPin
-          ? 'Introduce el PIN de adultos para cambiar las aplicaciones, los sitios web, el Wi-Fi o el límite de volumen.'
-          : 'Crea un PIN de 4 a 8 dígitos. Guárdalo en un lugar seguro; se almacena cifrado.'
+          ? `Introduce el PIN de adultos para ${purpose}.`
+          : `Crea un PIN de 4 a 8 dígitos para ${purpose}. Guárdalo en un lugar seguro; se almacena cifrado.`
       }
       footer={
         <>

@@ -57,11 +57,15 @@ const config: ForgeConfig = {
     asar: true,
     // easy-volume's Windows helper has to run as a child process, and files
     // inside an asar archive cannot be executed. The Linux directory holds the
-    // update helper and the polkit rule; the package post-install script moves
-    // them to their fixed system paths. It is inert on other platforms.
+    // update and domain-block helpers plus their polkit rules; the package
+    // post-install script moves them to their fixed system paths. Windows and
+    // macOS keep their PowerShell/shell blocking helpers in resources so the
+    // privileged process can read them outside app.asar.
     extraResource: [
       path.join(easyVolumeRoot, 'dist', 'platforms', 'windows', 'volume.exe'),
       path.join(__dirname, 'build', 'linux'),
+      path.join(__dirname, 'build', 'windows'),
+      path.join(__dirname, 'build', 'macos'),
     ],
   },
   rebuildConfig: {},

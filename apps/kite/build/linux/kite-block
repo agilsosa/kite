@@ -1,0 +1,223 @@
+#!/bin/sh
+# Kite's Linux OS-level domain blocking helper.
+#
+# The Kite package installs this file as /usr/lib/kite/kite-block, owned by
+# root. Kite invokes it through pkexec only after a parent unlocks the adult
+# settings, so the operating system asks for an administrator password. It
+# accepts no caller-supplied hosts path, script, or command: apply reads exact
+# hostnames from stdin, validates every one, and writes only the marked
+# Kite-managed block in /etc/hosts. Existing entries are preserved.
+#
+# Usage:
+#   kite-block apply    # read one hostname per line from stdin
+#   kite-block clear    # remove the Kite-managed block
+#   kite-block status   # print the hostnames currently in the managed block
+#
+# For local testing only, KITE_BLOCK_TEST_HOSTS may point at a file under /tmp.
+# pkexec clears the environment, so an attacker cannot redirect the real helper.
+
+set -eu
+
+BEGIN_MARK='# BEGIN KITE MANAGED BLOCK'
+END_MARK='# END KITE MANAGED BLOCK'
+MAX_DOMAINS=300
+MAX_DOMAIN_LENGTH=253
+HOSTS_PATH='/etc/hosts'
+
+if [ -n "${KITE_BLOCK_TEST_HOSTS:-}" ]; then
+  case "$KITE_BLOCK_TEST_HOSTS" in
+    /tmp/*) HOSTS_PATH="$KITE_BLOCK_TEST_HOSTS" ;;
+    *)
+      printf 'kite-block: la ruta de prueba debe estar bajo /tmp\n' >&2
+      exit 2
+      ;;
+  esac
+fi
+
+fail() {
+  printf 'kite-block: %s\n' "$*" >&2
+  exit 1
+}
+
+MODE="${1:-}"
+
+if [ "$#" -gt 1 ]; then
+  fail 'No se admiten argumentos adicionales.'
+fi
+
+case "$MODE" in
+  apply | clear | status) ;;
+  *)
+    fail 'Uso: kite-block apply|clear|status'
+    ;;
+esac
+
+if [ "$MODE" != 'status' ] && [ "$HOSTS_PATH" = '/etc/hosts' ]; then
+  if [ "$(id -u)" -ne 0 ]; then
+    fail 'El bloqueo debe ejecutarse como root (pkexec /usr/lib/kite/kite-block).'
+  fi
+fi
+
+[ -f "$HOSTS_PATH" ] || fail "No existe el archivo de hosts: $HOSTS_PATH"
+
+WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/kite-block.XXXXXX")" ||
+  fail 'No se pudo crear el directorio de trabajo.'
+
+cleanup() {
+  rm -rf "$WORKDIR"
+}
+
+trap cleanup EXIT HUP INT TERM
+
+valid_domain() {
+  candidate="$1"
+
+  case "$candidate" in
+    '' | *[!a-z0-9.-]* | .* | *. | *..*) return 1 ;;
+  esac
+
+  old_ifs="$IFS"
+  IFS='.'
+  # shellcheck disable=SC2086
+  set -- $candidate
+  IFS="$old_ifs"
+
+  [ "$#" -ge 2 ] || return 1
+
+  for label in "$@"; do
+    case "$label" in
+      '' | -* | *-) return 1 ;;
+    esac
+
+    [ "${#label}" -le 63 ] || return 1
+  done
+
+  return 0
+}
+
+read_domains() {
+  count=0
+
+  while IFS= read -r raw || [ -n "$raw" ]; do
+    domain="$(
+      printf '%s' "$raw" |
+        tr '[:upper:]' '[:lower:]' |
+        tr -d '\r' |
+        sed 's/^[[:space:]]*//; s/[[:space:]]*$//'
+    )"
+
+    [ -n "$domain" ] || continue
+
+    if [ "${#domain}" -gt "$MAX_DOMAIN_LENGTH" ]; then
+      fail "El dominio supera los ${MAX_DOMAIN_LENGTH} caracteres: $raw"
+    fi
+
+    if ! valid_domain "$domain"; then
+      fail "Dominio no válido: $raw"
+    fi
+
+    printf '%s\n' "$domain"
+
+    count=$((count + 1))
+
+    if [ "$count" -gt "$MAX_DOMAINS" ]; then
+      fail "No se pueden bloquear más de ${MAX_DOMAINS} dominios."
+    fi
+  done
+}
+
+# Copy every line that is not part of the previous Kite-managed block, then
+# drop trailing blank lines. This keeps repeated applies byte-for-byte stable
+# instead of accumulating the blank separator before the block.
+strip_managed_block() {
+  target="$1"
+  stripped="$WORKDIR/hosts.stripped"
+
+  awk -v begin="$BEGIN_MARK" -v end="$END_MARK" '
+    $0 == begin { skip = 1; next }
+    $0 == end { skip = 0; next }
+    !skip { print }
+  ' "$HOSTS_PATH" > "$stripped"
+
+  awk '
+    NF { for (i = 0; i < blank; i++) print ""; blank = 0; print; next }
+    { blank++ }
+  ' "$stripped" > "$target"
+}
+
+write_hosts() {
+  block_file="$1"
+  new_file="$WORKDIR/hosts.new"
+
+  strip_managed_block "$new_file"
+
+  if [ -s "$block_file" ]; then
+    {
+      printf '\n%s\n' "$BEGIN_MARK"
+      cat "$block_file"
+      printf '%s\n' "$END_MARK"
+    } >> "$new_file"
+  fi
+
+  # Truncate in place instead of replacing the inode. Some systems bind-mount
+  # or symlink /etc/hosts, and replacing it would not update the active file.
+  cat "$new_file" > "$HOSTS_PATH"
+}
+
+build_block() {
+  while IFS= read -r domain; do
+    [ -n "$domain" ] || continue
+    printf '0.0.0.0 %s\n' "$domain"
+    printf ':: %s\n' "$domain"
+  done < "$1"
+}
+
+flush_dns() {
+  if command -v resolvectl >/dev/null 2>&1; then
+    resolvectl flush-caches >/dev/null 2>&1 || true
+  elif command -v systemd-resolve >/dev/null 2>&1; then
+    systemd-resolve --flush-caches >/dev/null 2>&1 || true
+  fi
+
+  if command -v nscd >/dev/null 2>&1; then
+    nscd -i hosts >/dev/null 2>&1 || true
+  fi
+}
+
+case "$MODE" in
+  apply)
+    raw_file="$WORKDIR/domains.raw"
+    sorted_file="$WORKDIR/domains.sorted"
+    block_file="$WORKDIR/block"
+
+    read_domains > "$raw_file"
+    sort -u "$raw_file" > "$sorted_file"
+    count="$(wc -l < "$sorted_file" | tr -d '[:space:]')"
+
+    if [ "$count" -eq 0 ]; then
+      : > "$block_file"
+      write_hosts "$block_file"
+      flush_dns
+      printf 'KITE_BLOCK_CLEARED\n'
+      exit 0
+    fi
+
+    build_block "$sorted_file" > "$block_file"
+    write_hosts "$block_file"
+    flush_dns
+    printf 'KITE_BLOCK_OK count=%s\n' "$count"
+    ;;
+  clear)
+    : > "$WORKDIR/empty"
+    write_hosts "$WORKDIR/empty"
+    flush_dns
+    printf 'KITE_BLOCK_CLEARED\n'
+    ;;
+  status)
+    awk -v begin="$BEGIN_MARK" -v end="$END_MARK" '
+      $0 == begin { inside = 1; next }
+      $0 == end { inside = 0; next }
+      inside && $0 !~ /^[[:space:]]*#/ && NF >= 2 { print tolower($2) }
+    ' "$HOSTS_PATH" | sort -u
+    ;;
+esac

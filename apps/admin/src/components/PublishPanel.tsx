@@ -4,7 +4,6 @@ import {
   Copy,
   ExternalLink,
   FileJson,
-  Save,
   UploadCloud,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -17,8 +16,6 @@ interface PublishPanelProps {
   preview: SyncPayload | null;
   syncUrl: string;
   dirty: boolean;
-  saving: boolean;
-  onSave: () => void;
 }
 
 export function PublishPanel({
@@ -26,8 +23,6 @@ export function PublishPanel({
   preview,
   syncUrl,
   dirty,
-  saving,
-  onSave,
 }: PublishPanelProps) {
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>(
     'idle',
@@ -43,55 +38,55 @@ export function PublishPanel({
   };
 
   return (
-    <>
+    <div className="flex flex-col gap-4">
       <SectionCard
         description="La URL que los dispositivos leen al pulsar «Actualizar desde el servidor»."
         icon={<UploadCloud className="h-5 w-5" />}
         title="Publicación"
       >
-        <dl className="grid gap-3">
-          <div className="flex items-center justify-between gap-3 rounded-2xl border-2 border-ink/15 bg-white/40 px-4 py-3">
-            <dt className="text-sm font-extrabold">Estado</dt>
+        <dl className="grid gap-2">
+          <div className="flex items-center justify-between gap-3 rounded-xl border-2 border-ink/15 bg-white/40 px-3 py-2">
+            <dt className="text-xs font-extrabold">Estado</dt>
             <dd>
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full border-2 border-ink px-3 py-1 text-xs font-black ${
+                className={`inline-flex items-center gap-1.5 rounded-full border-2 border-ink px-2.5 py-0.5 text-[0.7rem] font-black ${
                   saved ? 'bg-leaf text-paper' : 'bg-sky'
                 }`}
               >
                 {saved ? (
-                  <Check className="h-3.5 w-3.5" />
+                  <Check className="h-3 w-3" />
                 ) : (
-                  <CircleAlert className="h-3.5 w-3.5" />
+                  <CircleAlert className="h-3 w-3" />
                 )}
                 {saved ? 'Publicado' : 'Sin publicar'}
               </span>
             </dd>
           </div>
 
-          <div className="rounded-2xl border-2 border-ink/15 bg-white/40 px-4 py-3">
-            <dt className="text-sm font-extrabold">Formato</dt>
-            <dd className="mt-1 font-mono text-xs font-semibold text-ink-soft">
+          <div className="rounded-xl border-2 border-ink/15 bg-white/40 px-3 py-2">
+            <dt className="text-xs font-extrabold">Formato</dt>
+            <dd className="mt-0.5 font-mono text-xs font-semibold text-ink-soft">
               schemaVersion 1
             </dd>
           </div>
 
-          <div className="rounded-2xl border-2 border-ink/15 bg-white/40 px-4 py-3">
-            <dt className="text-sm font-extrabold">Revisión</dt>
-            <dd className="mt-1 truncate font-mono text-xs font-semibold text-ink-soft">
+          <div className="rounded-xl border-2 border-ink/15 bg-white/40 px-3 py-2">
+            <dt className="text-xs font-extrabold">Revisión</dt>
+            <dd className="mt-0.5 truncate font-mono text-xs font-semibold text-ink-soft">
               {saved?.revision ?? 'Se genera al publicar'}
             </dd>
           </div>
 
-          <div className="rounded-2xl border-2 border-ink/15 bg-white/40 px-4 py-3">
-            <dt className="text-sm font-extrabold">Última publicación</dt>
-            <dd className="mt-1 text-sm font-semibold text-ink-soft">
+          <div className="rounded-xl border-2 border-ink/15 bg-white/40 px-3 py-2">
+            <dt className="text-xs font-extrabold">Última publicación</dt>
+            <dd className="mt-0.5 text-xs font-semibold text-ink-soft">
               {formatTimestamp(saved?.updatedAt ?? null)}
             </dd>
           </div>
         </dl>
 
-        <div className="mt-4">
-          <p className="text-sm font-extrabold">URL de sincronización</p>
+        <div className="mt-3">
+          <p className="text-xs font-extrabold">URL de sincronización</p>
           <div className="mt-1.5 flex items-center gap-2">
             <input
               aria-label="URL de sincronización"
@@ -134,21 +129,8 @@ export function PublishPanel({
           ) : null}
         </div>
 
-        <Button
-          className="mt-5 w-full"
-          disabled={!dirty || saving}
-          onClick={onSave}
-        >
-          <Save className="h-4 w-4" />
-          {saving
-            ? 'Guardando…'
-            : dirty
-              ? 'Guardar y publicar'
-              : 'Todo publicado'}
-        </Button>
-
         {dirty ? (
-          <p className="mt-2 text-xs font-semibold text-ink-soft">
+          <p className="mt-3 text-xs font-semibold text-ink-soft">
             Hay cambios sin publicar. Los dispositivos seguirán viendo la
             revisión anterior hasta que guardes.
           </p>
@@ -161,11 +143,11 @@ export function PublishPanel({
         title="Vista previa del JSON"
       >
         {preview ? (
-          <pre className="max-h-[30rem] overflow-auto rounded-2xl border-2 border-ink/20 bg-ink p-4 text-xs leading-relaxed text-paper">
+          <pre className="max-h-72 overflow-auto rounded-xl border-2 border-ink/20 bg-ink p-3 text-[0.7rem] leading-relaxed text-paper">
             <code>{JSON.stringify(preview, null, 2)}</code>
           </pre>
         ) : (
-          <p className="rounded-2xl border-2 border-dashed border-coral/50 bg-coral/10 p-4 text-sm font-bold text-coral">
+          <p className="rounded-xl border-2 border-dashed border-coral/50 bg-coral/10 p-3 text-sm font-bold text-coral">
             Completa los campos obligatorios para ver la vista previa.
           </p>
         )}
@@ -174,10 +156,10 @@ export function PublishPanel({
           {dirty && preview
             ? 'La revisión mostrada es la última publicada; se regenerará al guardar. '
             : ''}
-          parentPin se omite mientras la autenticación esté desactivada. Cada
-          guardado genera una revisión nueva.
+          El PIN de adultos se mantiene en cada dispositivo. Cada guardado
+          genera una revisión nueva.
         </p>
       </SectionCard>
-    </>
+    </div>
   );
 }

@@ -5,8 +5,10 @@ import { PowerIcon } from './icons';
 const itemClass =
   'flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left text-base font-extrabold text-ink transition outline-none select-none data-[highlighted]:bg-marigold/60';
 
+export type PowerMenuAction = PowerAction | 'quit';
+
 interface PowerMenuProps {
-  onSelect: (action: PowerAction) => void;
+  onSelect: (action: PowerMenuAction) => void;
 }
 
 export function PowerMenu({ onSelect }: PowerMenuProps) {
@@ -40,6 +42,9 @@ export function PowerMenu({ onSelect }: PowerMenuProps) {
               onClick={() => onSelect('shutdown')}
             >
               Apagar el equipo
+            </Menu.Item>
+            <Menu.Item className={itemClass} onClick={() => onSelect('quit')}>
+              Cerrar Kite
             </Menu.Item>
           </Menu.Popup>
         </Menu.Positioner>

@@ -19,11 +19,13 @@ import {
   setMainWindow,
 } from './windowRegistry';
 import { refreshSwayLayout, stopSwayLayout } from './sway';
+import { startFileSyncScheduler } from './filesSync';
 
 app.enableSandbox();
 app.setAppUserModelId('com.kite.safekiosk');
 
 let isAuthorizedShutdown = false;
+let stopFileSync: (() => void) | null = null;
 
 function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -124,6 +126,7 @@ function requestQuit() {
   isAuthorizedShutdown = true;
   stopUpdater();
   stopSwayLayout();
+  stopFileSync?.();
   uninstallGlobalShortcuts();
   // `app.quit()` can be blocked by the kiosk window or by a child page's
   // `beforeunload` handler. A parent already approved this shutdown, so exit
@@ -190,6 +193,7 @@ function bootstrap() {
   app.on('will-quit', () => {
     stopUpdater();
     stopSwayLayout();
+    stopFileSync?.();
     uninstallGlobalShortcuts();
   });
 
@@ -217,6 +221,7 @@ function bootstrap() {
         isAuthorizedShutdown = true;
       },
     });
+    stopFileSync = startFileSyncScheduler();
 
     await refreshSwayLayout();
 

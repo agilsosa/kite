@@ -24,10 +24,11 @@ installer for Windows plus `.deb` and `.rpm` packages for Linux.
   fullscreen so the taskbar is hidden; on Linux it fills the compositor's
   usable area. The window cannot be closed, minimized, or moved by the child.
 - Draws its own taskbar along the bottom of the window. It lists every
-  launched native app, the Files window, and open websites, highlights the
-  focused one, shows the clock, and offers Restart and Shut down after an
-  in-app confirmation. Selecting a running app raises its existing window
-  instead of starting another copy (`wlrctl` on Wayland, `wmctrl` on X11).
+  launched native app, the Files window, and any built-in fallback website
+  window, highlights the focused one, shows the clock, and offers Restart and
+  Shut down after an in-app confirmation. Selecting a running app raises its
+  existing window instead of starting another copy (`wlrctl` on Wayland,
+  `wmctrl` on X11).
 - Keeps Kite behind the apps it launches, so a native app opens above the
   launcher. Switching back to Kite or to another app is done from the
   taskbar.
@@ -36,8 +37,10 @@ installer for Windows plus `.deb` and `.rpm` packages for Linux.
 - Launches only native apps that a parent added to the allow-list. The renderer
   sends an app ID; the main process resolves the executable path. Firefox is
   added automatically on first run when it is already installed.
-- Opens only parent-approved HTTPS origins in sandboxed, isolated child windows.
-  Child windows include a large **Inicio** button and close on `Escape`.
+- Opens only parent-approved HTTPS origins, first checking the origin and then
+  launching it in an installed Chrome (chromeless app window) or Firefox. If
+  neither browser is installed, it falls back to a sandboxed, isolated child
+  window with a large **Inicio** button that closes on `Escape`.
 - Includes a built-in **Archivos** app. It opens its own sandboxed, app-sized
   window above Kite, lists Documents and Downloads in a sidebar, and previews
   pictures and text in a side pane. The renderer never sends a filesystem path,
@@ -45,11 +48,14 @@ installer for Windows plus `.deb` and `.rpm` packages for Linux.
   and confines every request. Nothing can be edited, renamed, moved, or deleted
   from Kite. The window appears in the taskbar and closes from its **Inicio**
   button or `Escape`.
-- Can show an on-screen keyboard for Kite's own text fields and inside allowed
-  websites. A parent enables it in **Ajustes de adultos → Equipo**; in a child
-  window a small keyboard window opens above the page, and both keyboards type
-  through `webContents.sendInputEvent`, so they work without OS-level input
-  tools. It is off by default for devices with a physical keyboard.
+- Can show an on-screen keyboard for Kite's own text fields and, when the
+  built-in fallback website window is in use, inside allowed websites. A parent
+  enables it in **Ajustes de adultos → Equipo**; in a child window a small
+  keyboard window opens above the page, and both keyboards type through
+  `webContents.sendInputEvent`, so they work without OS-level input tools. It
+  is off by default for devices with a physical keyboard. External Chrome and
+  Firefox windows are outside Kite's control, so the on-screen keyboard does not
+  appear there.
 - Scans and joins Wi-Fi networks from a compact popover on the home screen; no
   parent PIN is needed.
 - Controls system volume and mute from a compact popover, enforced against a
@@ -70,6 +76,9 @@ installer for Windows plus `.deb` and `.rpm` packages for Linux.
   websites) with JSON from an HTTPS endpoint. The response may also include an
   optional adult PIN. See
   [Remote configuration API](docs/REMOTE-CONFIG.md).
+- Mirrors files published by the admin panel into `Documentos/Kite`, including
+  updates and deletions. Kite checks automatically after startup and every ten
+  minutes, and the parent can force a sync from adult settings.
 
 ## Requirements
 
@@ -119,7 +128,8 @@ packaged app. Stop `npm start` before packaging for the same reason.
 
 ## First run
 
-1. Start Kite. The home screen opens with empty app and website lists.
+1. Start Kite. The home screen opens with only the built-in **Archivos** tile;
+   the **Sitios web** section stays hidden until a website is added.
 2. Click the `kite vX.Y.Z` label in the taskbar three times quickly.
 3. Create a 4–8 digit parent PIN. This also unlocks parent settings.
 4. Add apps (full executable paths), websites (`https://` origins only), the
@@ -153,12 +163,13 @@ Important modules:
 | `src/main/taskbar.ts`                  | Taskbar item list and taskbar actions              |
 | `src/main/appLauncher.ts`              | Allow-listed native app launching and tracking     |
 | `src/main/files.ts`                    | Confined, read-only Documents/Downloads browsing   |
+| `src/main/filesSync.ts`                | Mirrors admin-published files into Documents/Kite  |
 | `src/renderer/screens/FilesWindow.tsx` | Built-in Files app window with both folders        |
 | `src/main/sway.ts`                     | Sway window placement and launched-app reveal      |
 | `src/main/power.ts`                    | Restart and shut-down commands                     |
 | `src/main/ipcHandlers.ts`              | Typed IPC allow-list, parent session, input checks |
 | `src/main/config.ts`                   | Encrypted config, validation, PIN hashing          |
-| `src/main/wifi.ts`                     | `node-wifi` wrapper                                |
+| `src/main/wifi.ts`                     | Linux `nmcli` plus `node-wifi` fallback            |
 | `src/main/volume.ts`                   | `easy-volume` wrapper with cap enforcement         |
 | `src/main/battery.ts`                  | Battery percentage and charging state per platform |
 | `src/main/keyboard.ts`                 | `sendInputEvent` key injection                     |
@@ -180,6 +191,12 @@ The file explorer does not keep a history or index. It reads the two folders on
 demand and sends only the names, sizes, timestamps, and preview bytes needed for
 the current screen. Hidden entries, symlinks that point outside the folder, and
 files larger than the preview limits are skipped or refused.
+
+Files published from the admin panel are written to the `Kite` folder inside
+Documents. Kite keeps a small index in its `userData` directory so it knows
+which files it owns: a deletion in the admin panel only removes files Kite
+previously synced, never unrelated child files. Manifest paths are validated
+again on the device and cannot escape the folder.
 
 ## Security and deployment
 
@@ -203,13 +220,19 @@ machine. A complete deployment also locks the operating system to Kite.
   `swaymsg` for the usable workspace, places its window there, and floats and
   sizes native apps when they open so they appear above Kite. Other Wayland
   compositors fall back to their own placement rules.
+- Website shortcuts normally open in Chrome or Firefox, which are outside
+  Kite's sandbox. Kite only checks the initial URL; the browser can then reach
+  any website, so the allow-list no longer limits where the child can go. Keep
+  OS-level domain blocking and a filtering resolver in place. The built-in
+  fallback child window still enforces the allow-list.
 - Native apps launched from Kite are outside Kite's sandbox. Firefox in
   particular is a full browser: it can reach any website, so the website
   allow-list no longer limits where the child can go. Remove it in parent
   settings if that is not acceptable.
-- `node-wifi` uses `netsh` on Windows, `networksetup` on macOS, and `nmcli` on
-  Linux. Scanning may require the app to run in a user session with network
-  permissions.
+- Wi-Fi on Linux is managed directly with `nmcli` so stale NetworkManager
+  profiles from a wrong password do not block later attempts. Windows and macOS
+  use `node-wifi` (`netsh` and `networksetup`). Scanning may require the app to
+  run in a user session with network permissions.
 - `easy-volume` uses `amixer` on Linux. Without it, the volume popover reports
   that the system volume cannot be changed.
 - Linux packages install to `/usr/lib/kite` and add a `kite` entry to the

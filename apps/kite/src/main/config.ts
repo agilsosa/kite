@@ -31,6 +31,8 @@ const DEFAULT_CONFIG: KioskConfig = {
   allowedApps: [],
   sampleAppsVersion: 0,
   allowedOrigins: [],
+  blockedDomains: [],
+  blockedDomainsAppliedAt: null,
   volumeCap: 70,
   childKeyboard: false,
   parentPin: null,
@@ -39,6 +41,11 @@ const DEFAULT_CONFIG: KioskConfig = {
   syncRevision: null,
   remoteFeatures: null,
 };
+
+export const MAX_BLOCKED_DOMAINS = 300;
+export const MAX_BLOCKED_DOMAIN_LENGTH = 253;
+
+const DOMAIN_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 let store: Store<KioskConfig> | null = null;
 
@@ -99,8 +106,18 @@ export function getStore(): Store<KioskConfig> {
 export function getConfig(): KioskConfig {
   const config = structuredClone(getStore().store);
 
-  // Configs written before this option existed have no value stored yet.
-  return { ...config, childKeyboard: config.childKeyboard === true };
+  // Configs written before these options existed have no value stored yet.
+  return {
+    ...config,
+    childKeyboard: config.childKeyboard === true,
+    blockedDomains: Array.isArray(config.blockedDomains)
+      ? config.blockedDomains
+      : [],
+    blockedDomainsAppliedAt:
+      typeof config.blockedDomainsAppliedAt === 'number'
+        ? config.blockedDomainsAppliedAt
+        : null,
+  };
 }
 
 export function getPublicConfig(): PublicConfig {
@@ -150,6 +167,84 @@ export function normalizeOrigin(value: unknown): string {
   }
 
   return url.origin;
+}
+
+/**
+ * Normalize one exact hostname for an OS hosts entry. Wildcard syntax is
+ * stripped, but the result is always a single concrete name: hosts files do not
+ * support `*.example.com`.
+ */
+export function normalizeBlockedDomain(value: unknown): string {
+  if (typeof value !== 'string') {
+    throw new Error('Cada dominio bloqueado debe ser texto');
+  }
+
+  let domain = value.trim().toLowerCase();
+
+  if (domain.startsWith('*.')) {
+    domain = domain.slice(2);
+  } else if (domain.startsWith('.')) {
+    domain = domain.slice(1);
+  }
+
+  if (domain.endsWith('.')) {
+    domain = domain.slice(0, -1);
+  }
+
+  if (domain.length === 0 || domain.length > MAX_BLOCKED_DOMAIN_LENGTH) {
+    throw new Error(
+      `Cada dominio debe tener entre 1 y ${MAX_BLOCKED_DOMAIN_LENGTH} caracteres`,
+    );
+  }
+
+  if (
+    domain.includes('/') ||
+    domain.includes(':') ||
+    domain.includes('*') ||
+    domain.includes(' ') ||
+    domain.includes('@')
+  ) {
+    throw new Error(
+      `El dominio "${value.trim()}" no es válido. Escribe solo el nombre, por ejemplo www.ejemplo.com.`,
+    );
+  }
+
+  const labels = domain.split('.');
+
+  if (labels.length < 2) {
+    throw new Error(
+      `El dominio "${value.trim()}" no es válido. Debe incluir una extensión, por ejemplo ejemplo.com.`,
+    );
+  }
+
+  if (labels.some((label) => !DOMAIN_LABEL.test(label))) {
+    throw new Error(
+      `El dominio "${value.trim()}" no es válido. Usa letras, números y guiones, sin empezar ni terminar con guion.`,
+    );
+  }
+
+  if (labels.every((label) => /^\d+$/.test(label))) {
+    throw new Error(
+      `El valor "${value.trim()}" es una dirección IP, no un dominio.`,
+    );
+  }
+
+  return domain;
+}
+
+/** Normalize, deduplicate, and sort a staged block list for stable comparison. */
+export function normalizeBlockedDomains(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    throw new Error('Los dominios bloqueados deben ser una lista');
+  }
+
+  if (value.length > MAX_BLOCKED_DOMAINS) {
+    throw new Error(
+      `No se pueden bloquear más de ${MAX_BLOCKED_DOMAINS} dominios`,
+    );
+  }
+
+  return [...new Set(value.map(normalizeBlockedDomain))].sort();
 }
 
 const APP_PLATFORMS = ['linux', 'windows', 'macos'] as const;
@@ -303,6 +398,8 @@ export interface RemoteState {
   volumeCap: number;
   allowedApps: AllowedApp[];
   allowedOrigins: string[];
+  /** Null keeps the currently staged list so older servers keep working. */
+  blockedDomains: string[] | null;
   revision: string | null;
   features: Record<string, JsonValue> | null;
   parentPin: string | null;
@@ -325,6 +422,10 @@ export function setSyncEndpoint(endpoint: string | null): SyncInfo {
   return getSyncInfo();
 }
 
+export function setBlockedDomainsAppliedAt(value: number | null): void {
+  getStore().set('blockedDomainsAppliedAt', value);
+}
+
 /**
  * Replace every parent-managed value with the state returned by the sync
  * endpoint. The PIN changes only when the endpoint sends one, so older
@@ -342,6 +443,9 @@ export function applyRemoteState(state: RemoteState): SyncResult {
     volumeCap: state.volumeCap,
     allowedApps: state.allowedApps,
     allowedOrigins: state.allowedOrigins,
+    ...(state.blockedDomains === null
+      ? {}
+      : { blockedDomains: state.blockedDomains }),
     syncEndpoint: state.endpoint,
     lastSyncedAt: Date.now(),
     syncRevision: state.revision,

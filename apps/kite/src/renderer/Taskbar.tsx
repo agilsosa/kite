@@ -1,11 +1,11 @@
 import { Button as BaseButton } from '@base-ui/react/button';
-import { Origami } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { PowerAction, TaskbarItem } from '../shared/types';
 import { AppIcon } from './components/AppIcon';
 import { Button } from './components/Button';
 import { Modal } from './components/Modal';
 import { PowerMenu } from './components/PowerMenu';
+import type { PowerMenuAction } from './components/PowerMenu';
 import { useAppVersion } from './hooks/useAppVersion';
 import { useMultiPress } from './hooks/useMultiPress';
 import { errorMessage } from './lib/format';
@@ -27,7 +27,13 @@ function timeLabel(date: Date) {
   });
 }
 
-export function Taskbar({ onRequestParent }: { onRequestParent: () => void }) {
+export function Taskbar({
+  onRequestParent,
+  onRequestQuit,
+}: {
+  onRequestParent: () => void;
+  onRequestQuit: () => void;
+}) {
   const [items, setItems] = useState<TaskbarItem[]>([]);
   const [now, setNow] = useState(() => new Date());
   const [powerAction, setPowerAction] = useState<PowerAction | null>(null);
@@ -88,23 +94,6 @@ export function Taskbar({ onRequestParent }: { onRequestParent: () => void }) {
       aria-label="Barra de tareas"
       className="flex h-13 w-full shrink-0 items-stretch gap-1.5 overflow-hidden border-t border-ink/10 bg-sky-soft px-1.5 py-1 text-ink"
     >
-      <BaseButton
-        aria-label="Ir al inicio de Kite"
-        className="flex h-full shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border-2 border-transparent px-2 text-sm font-black transition hover:border-ink/20 hover:bg-white/70"
-        onClick={() => void window.api.taskbar.home()}
-        title="Inicio de Kite"
-        type="button"
-      >
-        <Origami
-          aria-hidden="true"
-          className="h-5 w-5 text-coral"
-          strokeWidth={2.1}
-        />
-        <span className="hidden sm:inline">Kite</span>
-      </BaseButton>
-
-      <span aria-hidden="true" className="w-px shrink-0 bg-ink/15" />
-
       <div
         aria-label="Aplicaciones abiertas"
         className="flex min-w-0 flex-1 items-stretch gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -154,7 +143,16 @@ export function Taskbar({ onRequestParent }: { onRequestParent: () => void }) {
         {timeLabel(now)}
       </time>
 
-      <PowerMenu onSelect={requestPower} />
+      <PowerMenu
+        onSelect={(action: PowerMenuAction) => {
+          if (action === 'quit') {
+            onRequestQuit();
+            return;
+          }
+
+          requestPower(action);
+        }}
+      />
 
       <Modal
         description={

@@ -73,17 +73,17 @@ export function WebsitesSection({ origins, onChange }: WebsitesSectionProps) {
     >
       <ul className="flex flex-col gap-2">
         {origins.length === 0 ? (
-          <li className="rounded-2xl border-2 border-dashed border-ink/25 p-5 font-semibold text-ink-soft">
+          <li className="rounded-2xl border-2 border-dashed border-ink/25 p-4 text-sm font-semibold text-ink-soft">
             Aún no hay sitios web. Añade uno abajo para que aparezca en la
             pantalla de inicio.
           </li>
         ) : (
           origins.map((origin, index) => (
             <li
-              className="flex items-center gap-3 rounded-2xl border-2 border-ink/15 bg-white/50 p-3"
+              className="flex items-center gap-3 rounded-xl border-2 border-ink/15 bg-white/50 p-2.5"
               key={origin}
             >
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border-2 border-ink/20 bg-sky/40 text-sm font-black">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border-2 border-ink/20 bg-sky/40 text-xs font-black">
                 {index + 1}
               </span>
               <a
@@ -111,7 +111,7 @@ export function WebsitesSection({ origins, onChange }: WebsitesSectionProps) {
       </ul>
 
       <form
-        className="mt-4 flex flex-col gap-2 sm:flex-row"
+        className="mt-3 flex flex-col gap-2 sm:flex-row"
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
@@ -136,7 +136,7 @@ export function WebsitesSection({ origins, onChange }: WebsitesSectionProps) {
       </form>
 
       {error ? (
-        <p className="mt-2 text-sm font-bold text-coral" role="alert">
+        <p className="mt-2 text-xs font-bold text-coral" role="alert">
           {error}
         </p>
       ) : null}

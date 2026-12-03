@@ -3,7 +3,9 @@ import type { AllowedApp, JsonValue, SyncResult } from '../shared/types';
 import {
   applyRemoteState,
   assertText,
+  MAX_BLOCKED_DOMAINS,
   normalizeApp,
+  normalizeBlockedDomain,
   normalizeOrigin,
   setSyncEndpoint,
 } from './config';
@@ -142,6 +144,7 @@ interface ParsedRemoteState {
   childName: string;
   volumeCap: number;
   allowedOrigins: string[];
+  blockedDomains: string[] | null;
   allowedApps: AllowedApp[];
   revision: string | null;
   features: Record<string, JsonValue> | null;
@@ -200,6 +203,35 @@ function parseRemoteState(raw: unknown): ParsedRemoteState {
       );
     }
   });
+
+  let blockedDomains: string[] | null = null;
+
+  if (candidate.blockedDomains !== undefined) {
+    if (!Array.isArray(candidate.blockedDomains)) {
+      throw new Error('El campo blockedDomains debe ser una lista');
+    }
+
+    if (candidate.blockedDomains.length > MAX_BLOCKED_DOMAINS) {
+      throw new Error(
+        `No se permiten más de ${MAX_BLOCKED_DOMAINS} dominios bloqueados`,
+      );
+    }
+
+    const domains = candidate.blockedDomains.map((domain, index) => {
+      try {
+        return normalizeBlockedDomain(domain);
+      } catch (cause) {
+        const detail =
+          cause instanceof Error ? cause.message : 'valor no válido';
+
+        throw new Error(
+          `El dominio bloqueado en la posición ${index + 1} no es válido: ${detail}`,
+        );
+      }
+    });
+
+    blockedDomains = [...new Set(domains)].sort();
+  }
 
   if (!Array.isArray(candidate.allowedApps)) {
     throw new Error('El campo allowedApps debe ser una lista');
@@ -281,6 +313,7 @@ function parseRemoteState(raw: unknown): ParsedRemoteState {
     childName,
     volumeCap: candidate.volumeCap as number,
     allowedOrigins: [...new Set(allowedOrigins)],
+    blockedDomains,
     allowedApps,
     revision,
     features,

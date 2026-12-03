@@ -1,0 +1,15 @@
+// Ask for an administrator password when the kiosk session applies the
+// OS-level domain block. Unlike the update helper, this action is deliberately
+// not passwordless: an adult must approve each change. Kite already requires
+// the parent PIN before it calls pkexec; this rule only makes the polkit prompt
+// use administrator authentication instead of the kiosk user's own password.
+polkit.addRule(function (action, subject) {
+  if (
+    action.id === 'org.freedesktop.policykit.exec' &&
+    action.lookup('program') === '/usr/lib/kite/kite-block' &&
+    subject.local &&
+    subject.active
+  ) {
+    return polkit.Result.AUTH_ADMIN;
+  }
+});

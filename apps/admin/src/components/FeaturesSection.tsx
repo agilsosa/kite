@@ -37,7 +37,7 @@ export function FeaturesSection({ text, onChange }: FeaturesSectionProps) {
       <label className="flex flex-col gap-1.5 text-sm font-extrabold">
         <span>JSON de funciones</span>
         <textarea
-          className="min-h-52 w-full rounded-2xl border-2 border-ink/20 bg-white/70 p-4 font-mono text-sm leading-relaxed font-semibold text-ink placeholder:text-ink-soft/55"
+          className="min-h-40 w-full rounded-xl border-2 border-ink/20 bg-white/70 p-3 font-mono text-sm leading-relaxed font-semibold text-ink placeholder:text-ink-soft/55"
           onChange={(event) => onChange(event.target.value)}
           placeholder={PLACEHOLDER}
           spellCheck={false}
@@ -45,9 +45,9 @@ export function FeaturesSection({ text, onChange }: FeaturesSectionProps) {
         />
       </label>
 
-      <div className="mt-2 flex flex-wrap items-center gap-2">
+      <div className="mt-1.5 flex flex-wrap items-center gap-2">
         {error ? (
-          <p className="text-sm font-bold text-coral" role="alert">
+          <p className="text-xs font-bold text-coral" role="alert">
             {error}
           </p>
         ) : text.trim() === '' ? (
@@ -56,8 +56,8 @@ export function FeaturesSection({ text, onChange }: FeaturesSectionProps) {
             features.
           </p>
         ) : (
-          <p className="inline-flex items-center gap-1.5 text-sm font-bold text-leaf">
-            <CircleCheck className="h-4 w-4" />
+          <p className="inline-flex items-center gap-1.5 text-xs font-bold text-leaf">
+            <CircleCheck className="h-3.5 w-3.5" />
             JSON válido
           </p>
         )}

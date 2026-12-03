@@ -38,14 +38,6 @@ interface HomeScreenProps {
   onMute: (muted: boolean) => void;
 }
 
-function EmptyState({ children }: { children: string }) {
-  return (
-    <p className="rounded-[1.75rem] border-4 border-dashed border-ink/25 bg-white/40 p-6 text-lg font-bold text-ink-soft">
-      {children}
-    </p>
-  );
-}
-
 export function HomeScreen({
   battery,
   config,
@@ -122,28 +114,23 @@ export function HomeScreen({
         </ul>
       </section>
 
-      <section
-        aria-labelledby="websites-heading"
-        className="flex flex-col gap-5"
-      >
-        <div className="flex items-baseline justify-between gap-4">
-          <h2
-            className="text-3xl font-black tracking-tight"
-            id="websites-heading"
-          >
-            Sitios web
-          </h2>
-          <p className="text-sm font-bold text-ink-soft">
-            Sitios seguros elegidos por un adulto
-          </p>
-        </div>
+      {config.allowedOrigins.length > 0 ? (
+        <section
+          aria-labelledby="websites-heading"
+          className="flex flex-col gap-5"
+        >
+          <div className="flex items-baseline justify-between gap-4">
+            <h2
+              className="text-3xl font-black tracking-tight"
+              id="websites-heading"
+            >
+              Sitios web
+            </h2>
+            <p className="text-sm font-bold text-ink-soft">
+              Sitios seguros elegidos por un adulto
+            </p>
+          </div>
 
-        {config.allowedOrigins.length === 0 ? (
-          <EmptyState>
-            Aún no hay sitios web. Pide a un adulto que añada uno en los ajustes
-            de adultos.
-          </EmptyState>
-        ) : (
           <ul className="grid list-none grid-cols-2 gap-5 md:grid-cols-3 xl:grid-cols-4">
             {config.allowedOrigins.map((origin) => (
               <li className="min-w-0" key={origin}>
@@ -151,8 +138,8 @@ export function HomeScreen({
               </li>
             ))}
           </ul>
-        )}
-      </section>
+        </section>
+      ) : null}
     </main>
   );
 }

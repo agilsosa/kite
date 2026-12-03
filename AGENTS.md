@@ -36,11 +36,16 @@
 - Profile types and validation live in `apps/admin/shared/profile.ts`. Keep them
   aligned with `apps/kite/docs/REMOTE-CONFIG.md`; the admin additionally requires
   Linux and Windows paths for every app.
+- Shared-file types and path rules live in `apps/admin/shared/files.ts`. Files are
+  stored in the `FILES` R2 bucket under the `files/` prefix and mirrored by Kite
+  into `Documents/Kite`.
 - The published profile is stored under the `profile` key of the `PROFILE` KV
   namespace. The checked-in namespace id is a local-development placeholder;
   replace it before deploying.
-- Authentication is not implemented yet. Never expose the admin panel publicly
-  until `/api/profile` is protected.
+- The admin panel uses a four-digit PIN from the `ADMIN_PIN` Worker secret and a
+  signed HttpOnly session cookie. `/api/profile` and file uploads/deletes require
+  that session; `/api/sync` and `/api/files` are public because Kite does not
+  authenticate yet. Local development on `localhost` falls back to PIN `1234`.
 - Configure bindings in `apps/admin/wrangler.jsonc`. Do not edit the generated
   `dist/wrangler.json`.
 - Regenerate worker types with `npm run cf-typegen --workspace=kite-admin`

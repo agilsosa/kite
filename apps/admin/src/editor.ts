@@ -21,6 +21,7 @@ export interface EditorState {
   childName: string;
   volumeCap: number;
   allowedOrigins: string[];
+  blockedDomains: string[];
   allowedApps: ProfileApp[];
   featuresText: string;
 }
@@ -44,6 +45,7 @@ export function editorFromDocument(
     childName: draft.childName,
     volumeCap: draft.volumeCap,
     allowedOrigins: [...draft.allowedOrigins],
+    blockedDomains: [...draft.blockedDomains],
     allowedApps: copyApps(draft.allowedApps),
     featuresText: draft.features ? JSON.stringify(draft.features, null, 2) : '',
   };
@@ -54,6 +56,7 @@ export function editorToDraft(editor: EditorState): ProfileDraft {
     childName: editor.childName,
     volumeCap: editor.volumeCap,
     allowedOrigins: [...editor.allowedOrigins],
+    blockedDomains: [...editor.blockedDomains],
     allowedApps: copyApps(editor.allowedApps),
     features: parseFeaturesJson(editor.featuresText),
   };

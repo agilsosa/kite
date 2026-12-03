@@ -15,7 +15,7 @@ fully verified from a CI container.
 - [ ] On Linux and macOS it fills the usable work area; on Windows it enters
       OS fullscreen and the Windows taskbar is not visible below or above it.
 - [ ] Kite's own taskbar is visible along the bottom of the window, showing the
-      Kite button, the clock, and the power button.
+      open-app items, the clock, and the power button.
 - [ ] Entering compositor fullscreen fills exactly the display: the taskbar's
       bottom edge, clock, and power button stay fully visible, and leaving
       fullscreen restores the work-area layout.
@@ -56,9 +56,22 @@ fully verified from a CI container.
 
 ## Websites
 
-- [ ] An allowed origin opens in a separate child window above the home
-      screen.
-- [ ] The child window has a visible **Inicio** button.
+- [ ] With Chrome installed, an allowed origin opens in a chromeless Chrome app
+      window outside Kite.
+- [ ] With no Chrome but Firefox installed, an allowed origin opens in a new
+      Firefox window.
+- [ ] With neither installed, the origin opens in Kite's built-in child window
+      (fallback checks below).
+- [ ] A non-allowed origin cannot be launched through the IPC bridge.
+- [ ] The external browser is outside Kite's sandbox and can navigate anywhere
+      afterwards; OS-level domain blocking is the remaining network guard.
+
+### Built-in fallback window
+
+Only when neither Chrome nor Firefox is installed:
+
+- [ ] The child window opens above the home screen and has a visible **Inicio**
+      button.
 - [ ] `Escape` closes the child window and returns to Kite.
 - [ ] `window.location = 'https://example.com'` from the child is blocked.
 - [ ] `window.open('https://example.com')` is blocked.
@@ -80,8 +93,6 @@ fully verified from a CI container.
       second one.
 - [ ] The **Inicio** button and `Escape` close the Files window, focus Kite, and
       remove the taskbar item.
-- [ ] Selecting the taskbar Kite button while the Files window is open closes
-      it and returns to the home screen.
 - [ ] Switching between **Documentos** and **Descargas** resets the folder path
       and preview.
 - [ ] A folder opens with folders first, then files.
@@ -182,8 +193,6 @@ has no battery. Linux reads `/sys/class/power_supply`, Windows asks
       `wmctrl` on X11.
 - [ ] Closing the app removes its item and reveals Kite again.
 - [ ] An open website appears in the taskbar; selecting it raises its window.
-- [ ] Selecting the Kite button closes open website windows and shows the home
-      screen.
 - [ ] The clock shows local time and stays current.
 - [ ] The power button opens a menu with **Reiniciar el equipo** and
       **Apagar el equipo**.
@@ -205,6 +214,21 @@ has no battery. Linux reads `/sys/class/power_supply`, Windows asks
 - [ ] Changing the child name, apps, origins, and volume cap persists after
       restart.
 - [ ] Exit kiosk requires the parent session and a second confirmation.
+
+## Domain blocking
+
+- [ ] Publishing a profile with blocked domains and syncing leaves **Equipo**
+      showing the same staged list and a pending badge.
+- [ ] **Aplicar bloqueo del sistema** shows the OS administrator prompt.
+- [ ] Cancelling the prompt leaves the hosts file unchanged and shows an error.
+- [ ] Approving the prompt writes one marked Kite block, preserves other hosts
+      entries, and clears the pending badge.
+- [ ] A blocked exact hostname fails to resolve in another app, not just in
+      Kite; an unrelated hostname still resolves.
+- [ ] **Quitar bloqueo** removes only the marked block.
+- [ ] Applying the same list twice leaves the hosts file byte-for-byte stable.
+- [ ] A URL, an IP address, a wildcard, or an entry over 300 domains is rejected
+      by the admin panel or the sync.
 
 ## Dialogs
 

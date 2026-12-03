@@ -23,6 +23,8 @@ export interface RemoteConfigPayload {
   childName: string;
   volumeCap: number;
   allowedOrigins: string[];
+  /** Exact hostnames to block at the operating-system level. */
+  blockedDomains?: string[];
   allowedApps: RemoteApp[];
   features?: Record<string, JsonValue>;
   parentPin?: string;
@@ -60,6 +62,12 @@ export interface KioskConfig {
   allowedApps: AllowedApp[];
   sampleAppsVersion?: number;
   allowedOrigins: string[];
+  /**
+   * Exact hostnames the remote profile wants blocked at the OS level. Kite only
+   * stages this list; a parent applies it with an administrator prompt.
+   */
+  blockedDomains: string[];
+  blockedDomainsAppliedAt: number | null;
   volumeCap: number;
   /**
    * Show the on-screen keyboard inside child web windows when a text field is
@@ -120,6 +128,20 @@ export interface ParentStatus {
   unlocked: boolean;
 }
 
+export interface SystemBlockStatus {
+  /** True when this installation can invoke a privileged hosts helper. */
+  supported: boolean;
+  /** List staged by the remote profile (or kept from the last sync). */
+  desiredDomains: string[];
+  /** Exact hostnames currently present in the Kite-managed hosts block. */
+  appliedDomains: string[];
+  appliedAt: number | null;
+  /** True when the staged list differs from what the operating system has. */
+  pending: boolean;
+  /** Why the feature is unavailable, or the last read error. */
+  detail: string | null;
+}
+
 export type UpdatePhase =
   | 'disabled'
   | 'idle'
@@ -157,11 +179,34 @@ export interface SyncInfo {
   revision: string | null;
 }
 
+export interface SyncedFileEntry {
+  path: string;
+  size: number;
+  uploadedAt: string;
+  etag: string;
+}
+
+export interface FileSyncInfo {
+  endpoint: string | null;
+  folder: string;
+  lastSyncedAt: number | null;
+  fileCount: number;
+}
+
+export interface FileSyncResult {
+  info: FileSyncInfo;
+  downloaded: number;
+  deleted: number;
+  unchanged: number;
+}
+
 export interface SyncResult {
   info: SyncInfo;
   config: PublicConfig;
   apps: AllowedApp[];
   pinUpdated: boolean;
+  files?: FileSyncResult | null;
+  filesError?: string | null;
 }
 
 export type PowerAction = 'restart' | 'shutdown';
@@ -259,6 +304,13 @@ export interface KiteApi {
   sync: {
     status: () => Promise<SyncInfo>;
     apply: (endpoint: string) => Promise<SyncResult>;
+    filesStatus: () => Promise<FileSyncInfo>;
+    files: () => Promise<FileSyncResult>;
+  };
+  systemBlock: {
+    status: () => Promise<SystemBlockStatus>;
+    apply: () => Promise<SystemBlockStatus>;
+    clear: () => Promise<SystemBlockStatus>;
   };
   system: {
     version: () => Promise<string>;

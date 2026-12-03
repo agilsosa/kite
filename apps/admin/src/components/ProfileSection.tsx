@@ -23,7 +23,7 @@ export function ProfileSection({
       icon={<User className="h-5 w-5" />}
       title="Perfil del niño"
     >
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         <Field hint="Entre 1 y 40 caracteres." label="Nombre del niño">
           <input
             className={inputClass}
@@ -46,7 +46,7 @@ export function ProfileSection({
         </Field>
       </div>
 
-      <div className="mt-5 rounded-2xl border-2 border-ink/15 bg-white/40 p-4">
+      <div className="mt-4 rounded-2xl border-2 border-ink/15 bg-white/40 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="text-sm font-extrabold">Límite de volumen</p>
@@ -55,15 +55,15 @@ export function ProfileSection({
               perfil.
             </p>
           </div>
-          <span className="rounded-full border-2 border-ink bg-marigold px-3 py-0.5 text-lg font-black shadow-kite-sm">
+          <span className="rounded-full border-2 border-ink bg-marigold px-2.5 py-0.5 text-base font-black shadow-kite-sm">
             {volumeCap}%
           </span>
         </div>
 
-        <div className="mt-4 flex items-center gap-4">
+        <div className="mt-3 flex items-center gap-4">
           <input
             aria-label="Límite de volumen"
-            className="h-3 w-full cursor-pointer accent-marigold"
+            className="h-2.5 w-full cursor-pointer accent-marigold"
             max={100}
             min={0}
             onChange={(event) =>
@@ -93,7 +93,7 @@ export function ProfileSection({
         </div>
       </div>
 
-      <p className="mt-4 text-sm font-semibold text-ink-soft">
+      <p className="mt-3 text-xs font-semibold text-ink-soft">
         Última publicación:{' '}
         <span className="font-black text-ink">
           {formatTimestamp(updatedAt)}

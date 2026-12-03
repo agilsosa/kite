@@ -11,6 +11,8 @@ export const SCHEMA_VERSION = 1;
 export const MAX_CHILD_NAME = 40;
 export const MAX_ORIGINS = 50;
 export const MAX_ORIGIN_LENGTH = 300;
+export const MAX_BLOCKED_DOMAINS = 300;
+export const MAX_DOMAIN_LENGTH = 253;
 export const MAX_APPS = 30;
 export const MAX_ARGS = 10;
 export const MAX_ARG_LENGTH = 200;
@@ -76,6 +78,197 @@ export function normalizeAppIcon(value: unknown): AppIconKey {
     : DEFAULT_APP_ICON;
 }
 
+/**
+ * A curated starting point for operating-system domain blocking.
+ *
+ * Hosts-file entries are exact, so a site is only blocked when its own hostname
+ * (and every subdomain that receives traffic) is listed. This list includes the
+ * common hostnames for the most popular games and social sites; it is a
+ * starting point, not a wildcard rule.
+ */
+export const RECOMMENDED_BLOCKED_DOMAINS: readonly string[] = [
+  // Roblox
+  'roblox.com',
+  'www.roblox.com',
+  'api.roblox.com',
+  'assetdelivery.roblox.com',
+  'auth.roblox.com',
+  'avatar.roblox.com',
+  'catalog.roblox.com',
+  'chat.roblox.com',
+  'clientsettings.roblox.com',
+  'economy.roblox.com',
+  'friends.roblox.com',
+  'games.roblox.com',
+  'groups.roblox.com',
+  'notifications.roblox.com',
+  'presence.roblox.com',
+  'thumbnails.roblox.com',
+  'users.roblox.com',
+  'rbxcdn.com',
+  'www.rbxcdn.com',
+  'cdn.roblox.com',
+  'images.rbxcdn.com',
+  'static.rbxcdn.com',
+  // YouTube
+  'youtube.com',
+  'www.youtube.com',
+  'm.youtube.com',
+  'youtu.be',
+  'www.youtu.be',
+  'youtube-nocookie.com',
+  'www.youtube-nocookie.com',
+  'ytimg.com',
+  'i.ytimg.com',
+  's.ytimg.com',
+  'googlevideo.com',
+  'www.googlevideo.com',
+  // Social networks and messaging
+  'facebook.com',
+  'www.facebook.com',
+  'm.facebook.com',
+  'web.facebook.com',
+  'instagram.com',
+  'www.instagram.com',
+  'tiktok.com',
+  'www.tiktok.com',
+  'twitter.com',
+  'www.twitter.com',
+  'x.com',
+  'www.x.com',
+  'snapchat.com',
+  'www.snapchat.com',
+  'reddit.com',
+  'www.reddit.com',
+  'old.reddit.com',
+  'discord.com',
+  'www.discord.com',
+  'discordapp.com',
+  'www.discordapp.com',
+  'twitch.tv',
+  'www.twitch.tv',
+  'pinterest.com',
+  'www.pinterest.com',
+  'whatsapp.com',
+  'www.whatsapp.com',
+  'web.whatsapp.com',
+  'telegram.org',
+  'web.telegram.org',
+  'tumblr.com',
+  'www.tumblr.com',
+  // Browser game portals
+  'poki.com',
+  'www.poki.com',
+  'crazygames.com',
+  'www.crazygames.com',
+  'miniclip.com',
+  'www.miniclip.com',
+  'coolmathgames.com',
+  'www.coolmathgames.com',
+  'friv.com',
+  'www.friv.com',
+  'y8.com',
+  'www.y8.com',
+  'kongregate.com',
+  'www.kongregate.com',
+  'itch.io',
+  'www.itch.io',
+  'now.gg',
+  'www.now.gg',
+  'agar.io',
+  'www.agar.io',
+  'slither.io',
+  'www.slither.io',
+  'shellshock.io',
+  'www.shellshock.io',
+  '1v1.lol',
+  'www.1v1.lol',
+  'krunker.io',
+  'www.krunker.io',
+  'zombsroyale.io',
+  'www.zombsroyale.io',
+  // Minecraft
+  'minecraft.net',
+  'www.minecraft.net',
+  'account.mojang.com',
+  'api.mojang.com',
+  'authserver.mojang.com',
+  'sessionserver.mojang.com',
+  'textures.minecraft.net',
+  'launcher.mojang.com',
+  'piston-meta.mojang.com',
+  'libraries.minecraft.net',
+  'resources.download.minecraft.net',
+];
+
+const DOMAIN_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/**
+ * Normalize one exact hostname. Leading wildcard syntax and a trailing root dot
+ * are removed, so `*.Example.com` becomes `example.com`. URLs, ports, paths,
+ * IPv4/IPv6 literals, and single-label names are rejected: a hosts entry can
+ * only block a real DNS name.
+ */
+export function normalizeBlockedDomain(value: unknown): string {
+  if (typeof value !== 'string') {
+    fail('Cada dominio bloqueado debe ser texto');
+  }
+
+  let domain = value.trim().toLowerCase();
+
+  if (domain.startsWith('*.')) {
+    domain = domain.slice(2);
+  } else if (domain.startsWith('.')) {
+    domain = domain.slice(1);
+  }
+
+  if (domain.endsWith('.')) {
+    domain = domain.slice(0, -1);
+  }
+
+  if (domain.length === 0 || domain.length > MAX_DOMAIN_LENGTH) {
+    fail(
+      `Cada dominio debe tener entre 1 y ${MAX_DOMAIN_LENGTH} caracteres después de quitar el asterisco`,
+    );
+  }
+
+  if (
+    domain.includes('/') ||
+    domain.includes(':') ||
+    domain.includes('*') ||
+    domain.includes(' ') ||
+    domain.includes('@')
+  ) {
+    fail(
+      `El dominio "${value.trim()}" no es válido. Escribe solo el nombre, por ejemplo www.ejemplo.com.`,
+    );
+  }
+
+  const labels = domain.split('.');
+
+  if (labels.length < 2) {
+    fail(
+      `El dominio "${value.trim()}" no es válido. Debe incluir una extensión, por ejemplo ejemplo.com.`,
+    );
+  }
+
+  if (labels.some((label) => !DOMAIN_LABEL.test(label))) {
+    fail(
+      `El dominio "${value.trim()}" no es válido. Usa letras, números y guiones, sin empezar ni terminar con guion.`,
+    );
+  }
+
+  // Reject bare IPv4 addresses such as 192.168.1.1; they are not hostnames and
+  // would be a surprising thing to put in a child-block list.
+  if (labels.every((label) => /^\d+$/.test(label))) {
+    fail(
+      `El valor "${value.trim()}" es una dirección IP, no un dominio. Escribe un nombre como ejemplo.com.`,
+    );
+  }
+
+  return domain;
+}
+
 export type JsonValue =
   | string
   | number
@@ -104,6 +297,8 @@ export interface ProfileDraft {
   childName: string;
   volumeCap: number;
   allowedOrigins: string[];
+  /** Exact hostnames blocked at the operating-system level. */
+  blockedDomains: string[];
   allowedApps: ProfileApp[];
   features: ProfileFeatures | null;
 }
@@ -120,6 +315,7 @@ export interface SyncPayload {
   childName: string;
   volumeCap: number;
   allowedOrigins: string[];
+  blockedDomains: string[];
   allowedApps: ProfileApp[];
   features?: ProfileFeatures;
 }
@@ -208,6 +404,22 @@ function readOrigins(value: unknown): string[] {
   });
 
   return [...new Set(origins)];
+}
+
+function readBlockedDomains(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    fail('Los dominios bloqueados deben ser una lista');
+  }
+
+  if (value.length > MAX_BLOCKED_DOMAINS) {
+    fail(
+      `No se pueden bloquear más de ${MAX_BLOCKED_DOMAINS} dominios en un equipo`,
+    );
+  }
+
+  const domains = value.map((entry) => normalizeBlockedDomain(entry));
+
+  return [...new Set(domains)];
 }
 
 function readPath(
@@ -439,6 +651,7 @@ export function validateProfileDraft(value: unknown): ProfileDraft {
     childName,
     volumeCap,
     allowedOrigins: readOrigins(value.allowedOrigins),
+    blockedDomains: readBlockedDomains(value.blockedDomains ?? []),
     allowedApps: readApps(value.allowedApps),
     features: readFeatures(value.features),
   };
@@ -472,6 +685,7 @@ export function buildSyncPayload(
     childName: draft.childName,
     volumeCap: draft.volumeCap,
     allowedOrigins: draft.allowedOrigins,
+    blockedDomains: [...(draft.blockedDomains ?? [])],
     allowedApps: draft.allowedApps.map((app) => ({
       id: app.id,
       name: app.name,
@@ -492,6 +706,7 @@ export function createEmptyProfileDraft(): ProfileDraft {
     childName: 'Amigo',
     volumeCap: 70,
     allowedOrigins: [],
+    blockedDomains: [],
     allowedApps: [],
     features: null,
   };
@@ -502,6 +717,7 @@ export function documentToDraft(document: ProfileDocument): ProfileDraft {
     childName: document.childName,
     volumeCap: document.volumeCap,
     allowedOrigins: [...document.allowedOrigins],
+    blockedDomains: [...(document.blockedDomains ?? [])],
     allowedApps: document.allowedApps.map((app) => ({
       ...app,
       paths: { ...app.paths },
